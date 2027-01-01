@@ -72,15 +72,46 @@ export function normalizeTags(raw) {
   return out;
 }
 
+export function normalizeProviderKey(raw = '') {
+  const clean = String(raw || '')
+    .trim()
+    .toLowerCase();
+  if (!clean) return '';
+  if (clean.startsWith('hostinger')) return 'hostinger';
+  if (clean.startsWith('google')) return 'google';
+  if (clean.startsWith('supabase')) return 'supabase';
+  if (clean.startsWith('railway')) return 'railway';
+  if (clean.startsWith('vercel')) return 'vercel';
+  if (clean.startsWith('aws') || clean.startsWith('amazon web')) return 'aws';
+  return clean;
+}
+
+export function normalizeOrgName(raw = '') {
+  const clean = String(raw || '').trim();
+  return clean || 'Colibri';
+}
+
 export function filterAssets(
   assets,
-  { search = '', kind = 'all', environment = 'all', selectedTag = '', project = '' } = {}
+  {
+    search = '',
+    kind = 'all',
+    environment = 'all',
+    selectedTag = '',
+    project = '',
+    organization = ''
+  } = {}
 ) {
   const q = String(search || '').trim().toLowerCase();
   const tagNeedle = String(selectedTag || '').trim().toLowerCase();
   const projNeedle = String(project || '').trim().toLowerCase();
+  const orgNeedle = String(organization || '').trim().toLowerCase();
 
   return (assets || []).filter((a) => {
+    if (orgNeedle) {
+      const aOrg = normalizeOrgName(a.organization).toLowerCase();
+      if (aOrg !== orgNeedle) return false;
+    }
     if (kind && kind !== 'all' && a.kind !== kind) return false;
     if (environment && environment !== 'all' && a.environment !== environment) return false;
     if (projNeedle) {
@@ -102,6 +133,7 @@ export function filterAssets(
     if (!q) return true;
     const hay = [
       a.name,
+      a.organization,
       a.provider,
       a.host,
       a.group,
@@ -188,9 +220,82 @@ export function buildSshCommandPreview(asset) {
   return parts.join(' ');
 }
 
-export function getProjectSummaries(assets = [], vaultItems = [], settings = {}) {
+export function getOrganizationSummaries(assets = [], vaultItems = [], settings = {}) {
+  const defaults = ['Colibri', 'Phomenta', 'Pessoal'];
+  const byKey = new Map();
+  for (const d of defaults) {
+    byKey.set(d.toLowerCase(), {
+      key: d.toLowerCase(),
+      name: d,
+      assetsCount: 0,
+      vaultCount: 0,
+      monthlyBrl: 0
+    });
+  }
+
+  for (const a of assets) {
+    const name = normalizeOrgName(a.organization);
+    const key = name.toLowerCase();
+    if (!byKey.has(key)) {
+      byKey.set(key, { key, name, assetsCount: 0, vaultCount: 0, monthlyBrl: 0 });
+    }
+    const entry = byKey.get(key);
+    entry.assetsCount += 1;
+    entry.monthlyBrl += computeAssetMonthlyBrl(a, settings);
+  }
+  for (const v of vaultItems) {
+    const name = normalizeOrgName(v.organization);
+    const key = name.toLowerCase();
+    if (!byKey.has(key)) {
+      byKey.set(key, { key, name, assetsCount: 0, vaultCount: 0, monthlyBrl: 0 });
+    }
+    byKey.get(key).vaultCount += 1;
+  }
+
+  return Array.from(byKey.values()).filter(
+    (o) => defaults.some((d) => d.toLowerCase() === o.key) || o.assetsCount + o.vaultCount > 0
+  );
+}
+
+export function findCredentialsForAsset(asset, vaultItems = []) {
+  if (!asset) return { direct: [], sharedAccount: [], all: [] };
+  const assetOrg = normalizeOrgName(asset.organization).toLowerCase();
+  const assetProv = normalizeProviderKey(asset.provider);
+
+  const direct = [];
+  const sharedAccount = [];
+
+  for (const item of vaultItems || []) {
+    if (item.linkedAssetId && item.linkedAssetId === asset.id) {
+      direct.push({ ...item, linkScope: 'direct' });
+      continue;
+    }
+    if (!item.linkedAssetId && assetProv) {
+      const credOrg = normalizeOrgName(item.organization).toLowerCase();
+      const credProv = normalizeProviderKey(item.systemName);
+      if (credOrg === assetOrg && credProv === assetProv) {
+        sharedAccount.push({ ...item, linkScope: 'shared_account' });
+      }
+    }
+  }
+
+  return {
+    direct,
+    sharedAccount,
+    all: [...sharedAccount, ...direct]
+  };
+}
+
+export function getProjectSummaries(
+  assets = [],
+  vaultItems = [],
+  settings = {},
+  organization = ''
+) {
+  const orgNeedle = String(organization || '').trim().toLowerCase();
   const byKey = new Map();
   for (const a of assets) {
+    if (orgNeedle && normalizeOrgName(a.organization).toLowerCase() !== orgNeedle) continue;
     const name = String(a.group || '').trim();
     if (!name) continue;
     const key = name.toLowerCase();
@@ -202,6 +307,7 @@ export function getProjectSummaries(assets = [], vaultItems = [], settings = {})
     entry.monthlyBrl += computeAssetMonthlyBrl(a, settings);
   }
   for (const v of vaultItems) {
+    if (orgNeedle && normalizeOrgName(v.organization).toLowerCase() !== orgNeedle) continue;
     const name = String(v.group || '').trim();
     if (!name) continue;
     const key = name.toLowerCase();

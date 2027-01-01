@@ -761,6 +761,7 @@ pub fn probe_host_tcp(asset_id: &str, host: &str, port: u16, timeout_ms: u64) ->
         id: asset_id.to_string(),
         name: asset_id.to_string(),
         kind: "vps".into(),
+        organization: "Colibri".into(),
         provider: String::new(),
         environment: "prod".into(),
         group: String::new(),

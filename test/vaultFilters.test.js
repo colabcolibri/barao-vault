@@ -9,6 +9,8 @@ import {
   computeSecurityPosture,
   getProjectSummaries,
   findLinkedSshKey,
+  findCredentialsForAsset,
+  getOrganizationSummaries,
   humanizeKeyName,
   compareSemver,
   pickReleaseDownloadUrl
@@ -196,4 +198,40 @@ test('compareSemver and pickReleaseDownloadUrl resolve OS-native installers clea
 
   const linuxPick = pickReleaseDownloadUrl(sampleRelease, 'Mozilla/5.0 (X11; Linux x86_64)');
   assert.equal(linuxPick.assetName, 'Barao.Vault_0.4.1_amd64.AppImage');
+});
+
+test('findCredentialsForAsset shares 1 provider login across all assets of the same Organization while isolating other Orgs', () => {
+  const vaultItems = [
+    {
+      id: 'hostinger-colibri-account',
+      title: 'Conta Hostinger (Colibri)',
+      organization: 'Colibri',
+      systemName: 'Hostinger',
+      linkedAssetId: null,
+      hasSecret: true
+    },
+    {
+      id: 'vps-gsa-root',
+      title: 'Senha Root SSH GSA',
+      organization: 'Colibri',
+      systemName: 'Hostinger',
+      linkedAssetId: 'comunidade-gsa',
+      hasSecret: true
+    }
+  ];
+
+  const colibriVps1 = { id: 'hostinger-colibri', organization: 'Colibri', provider: 'Hostinger' };
+  const colibriVps2 = { id: 'comunidade-gsa', organization: 'Colibri', provider: 'Hostinger' };
+  const colibriDom = { id: 'dom-heyiris', organization: 'Colibri', provider: 'Hostinger Mail' };
+  const phomentaVps = { id: 'phomenta-vps', organization: 'Phomenta', provider: 'Hostinger' };
+
+  assert.equal(findCredentialsForAsset(colibriVps1, vaultItems).all.length, 1);
+  assert.equal(findCredentialsForAsset(colibriVps2, vaultItems).all.length, 2);
+  assert.equal(findCredentialsForAsset(colibriDom, vaultItems).all.length, 1);
+  // Phomenta VPS must NOT inherit Colibri's Hostinger password!
+  assert.equal(findCredentialsForAsset(phomentaVps, vaultItems).all.length, 0);
+
+  const orgs = getOrganizationSummaries([colibriVps1, phomentaVps], vaultItems);
+  assert.equal(orgs.find((o) => o.key === 'colibri')?.assetsCount, 1);
+  assert.equal(orgs.find((o) => o.key === 'phomenta')?.assetsCount, 1);
 });

@@ -33,10 +33,13 @@ import {
   computeAssetMonthlyBrl,
   filterAssets,
   findActiveConnectionsForAsset,
+  findCredentialsForAsset,
   findLinkedSshKey,
   formatCurrency,
   getTagPalette,
   humanizeKeyName,
+  normalizeOrgName,
+  normalizeProviderKey,
   normalizeTags
 } from '../utils/vaultFilters';
 
@@ -61,6 +64,7 @@ export function InfraMasterDetail({
   stationMode = 'systems',
   snapshot,
   vaultItems,
+  selectedOrg,
   selectedProject,
   selectedAssetId,
   onSelectAssetId,
@@ -85,6 +89,7 @@ export function InfraMasterDetail({
   const [search, setSearch] = useState('');
   const [kindFilter, setKindFilter] = useState('all');
   const [billingFilter, setBillingFilter] = useState('all'); // 'all' | 'paid' | 'access'
+  const [groupMode, setGroupMode] = useState('provider'); // 'provider' | 'project'
   const [revealedSecrets, setRevealedSecrets] = useState({});
 
   useEffect(() => {
@@ -124,9 +129,10 @@ export function InfraMasterDetail({
       filterAssets(stationAssets, {
         search,
         kind: stationMode === 'systems' ? kindFilter : 'all',
+        organization: selectedOrg,
         project: selectedProject
       }),
-    [stationAssets, search, kindFilter, selectedProject, stationMode]
+    [stationAssets, search, kindFilter, selectedOrg, selectedProject, stationMode]
   );
 
   const paidCount = useMemo(
@@ -141,15 +147,59 @@ export function InfraMasterDetail({
     return preBillingFiltered;
   }, [preBillingFiltered, billingFilter]);
 
-  const groupedByProject = useMemo(() => {
+  const groupedSections = useMemo(() => {
     const map = new Map();
+    const effectiveMode = stationMode === 'vps' ? 'org' : groupMode;
+
     for (const item of filtered) {
-      const grp = String(item.group || '').trim() || messages.infra.untitledGroup;
-      if (!map.has(grp)) map.set(grp, []);
-      map.get(grp).push(item);
+      const org = normalizeOrgName(item.organization);
+      const prov = String(item.provider || '').trim() || messages.kinds[item.kind] || 'Geral';
+      const proj = String(item.group || '').trim() || org;
+
+      let key;
+      let title;
+      if (effectiveMode === 'provider') {
+        const provKey = normalizeProviderKey(prov) || prov.toLowerCase();
+        key = `${org.toLowerCase()}::${provKey}`;
+        title = selectedOrg ? prov : `${prov} • ${org}`;
+      } else if (effectiveMode === 'org') {
+        key = org.toLowerCase();
+        title = org;
+      } else {
+        key = `${org.toLowerCase()}::${proj.toLowerCase()}`;
+        title = selectedOrg ? proj : `${proj} (${org})`;
+      }
+
+      if (!map.has(key)) {
+        map.set(key, {
+          key,
+          title,
+          org,
+          provider: prov,
+          items: [],
+          hasSharedCred: false
+        });
+      }
+      map.get(key).items.push(item);
     }
-    return Array.from(map.entries());
-  }, [filtered, messages.infra.untitledGroup]);
+
+    for (const sec of map.values()) {
+      if (effectiveMode === 'provider') {
+        const secOrg = sec.org.toLowerCase();
+        const secProv = normalizeProviderKey(sec.provider);
+        sec.hasSharedCred = (vaultItems || []).some(
+          (v) =>
+            !v.linkedAssetId &&
+            normalizeOrgName(v.organization).toLowerCase() === secOrg &&
+            normalizeProviderKey(v.systemName) === secProv
+        );
+      }
+    }
+
+    return Array.from(map.values()).sort(
+      (a, b) => b.items.length - a.items.length || a.title.localeCompare(b.title)
+    );
+  }, [filtered, groupMode, stationMode, selectedOrg, vaultItems, messages.kinds]);
 
   useEffect(() => {
     if (filtered.length === 0) return;
@@ -180,10 +230,11 @@ export function InfraMasterDetail({
     [activeAsset, ssh.activeConnections]
   );
 
-  const linkedCredentials = useMemo(() => {
-    if (!activeAsset) return [];
-    return (vaultItems || []).filter((item) => item.linkedAssetId === activeAsset.id);
-  }, [activeAsset, vaultItems]);
+  const credentialBundle = useMemo(
+    () => findCredentialsForAsset(activeAsset, vaultItems || []),
+    [activeAsset, vaultItems]
+  );
+  const linkedCredentials = credentialBundle.all;
 
   const primarySshSecretCred = useMemo(
     () =>
@@ -328,6 +379,33 @@ export function InfraMasterDetail({
           )}
 
           <div className="flex items-center justify-between gap-1.5">
+            {stationMode !== 'vps' && (
+              <div className="inline-flex rounded-lg border border-zinc-800 bg-[#121218] p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setGroupMode('provider')}
+                  className={`rounded-md px-2 py-1 font-medium cursor-pointer ${
+                    groupMode === 'provider'
+                      ? 'bg-zinc-800 text-amber-300'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {messages.infra.groupByProvider}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGroupMode('project')}
+                  className={`rounded-md px-2 py-1 font-medium cursor-pointer ${
+                    groupMode === 'project'
+                      ? 'bg-zinc-800 text-amber-300'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {messages.infra.groupByProject}
+                </button>
+              </div>
+            )}
+
             {stationMode === 'systems' ? (
               <select
                 value={kindFilter}
@@ -395,14 +473,39 @@ export function InfraMasterDetail({
               </button>
             </div>
           ) : (
-            groupedByProject.map(([projectTitle, items]) => (
-              <div key={projectTitle} className="space-y-1.5">
-                <div className="sticky top-0 z-10 flex items-center justify-between rounded-lg bg-[#0d0d12]/95 px-2 py-1 text-xs font-bold uppercase tracking-wider text-amber-400/90 backdrop-blur">
-                  <span>{projectTitle}</span>
-                  <span className="font-mono text-zinc-500">{items.length}</span>
+            groupedSections.map((sec) => (
+              <div key={sec.key} className="space-y-1.5">
+                <div className="sticky top-0 z-10 flex items-center justify-between gap-2 rounded-lg bg-[#0d0d12]/95 px-2 py-1.5 text-xs backdrop-blur">
+                  <span className="truncate font-bold uppercase tracking-wider text-amber-400/95">
+                    {sec.title}{' '}
+                    <span className="font-mono font-normal text-zinc-500">
+                      ({sec.items.length})
+                    </span>
+                  </span>
+
+                  {stationMode !== 'vps' && groupMode === 'provider' && (
+                    sec.hasSharedCred ? (
+                      <span className="shrink-0 rounded-md bg-emerald-500/12 px-1.5 py-0.5 text-xs font-medium text-emerald-300">
+                        🔑 {messages.infra.accountLoginSaved}
+                      </span>
+                    ) : vault.unlocked ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onQuickAddCredentialForAsset({
+                            ...sec.items[0],
+                            shareEntireAccount: true
+                          })
+                        }
+                        className="shrink-0 rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-xs font-medium text-amber-300 hover:bg-amber-500/20 cursor-pointer"
+                      >
+                        {messages.infra.saveAccountLogin}
+                      </button>
+                    ) : null
+                  )}
                 </div>
 
-                {items.map((item) => {
+                {sec.items.map((item) => {
                   const Icon = KIND_ICONS[item.kind] || Boxes;
                   const isSelected = activeAsset?.id === item.id;
                   const ping = pings[item.id];
@@ -528,12 +631,15 @@ export function InfraMasterDetail({
                   >
                     {activeAsset.environment}
                   </span>
+                  <span className="rounded-md bg-zinc-800 px-2 py-0.5 text-xs font-semibold text-zinc-100">
+                    {normalizeOrgName(activeAsset.organization)}
+                  </span>
                   {activeAsset.provider && (
                     <span className="rounded-md bg-zinc-800/90 px-2 py-0.5 text-xs text-zinc-300">
                       {activeAsset.provider}
                     </span>
                   )}
-                  {activeAsset.group && (
+                  {activeAsset.group && activeAsset.group !== activeAsset.organization && (
                     <span className="rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-300">
                       {activeAsset.group}
                     </span>
@@ -779,20 +885,44 @@ export function InfraMasterDetail({
               </section>
             )}
 
-            {/* Section 3: Linked Vault Credentials RIGHT INSIDE THE INSPECTOR */}
+            {/* Section 3: Linked Vault Credentials (BOTH Shared Provider Account & Specific Item!) */}
             <section className="space-y-2.5">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
                   {t('inspector.sectionLinkedVault', { count: linkedCredentials.length })}
                 </h3>
                 {vault.unlocked && (
-                  <button
-                    type="button"
-                    onClick={() => onQuickAddCredentialForAsset(activeAsset)}
-                    className="text-xs font-medium text-amber-400 hover:text-amber-300 cursor-pointer"
-                  >
-                    {ins.addCredForAsset}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {activeAsset.provider && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onQuickAddCredentialForAsset({
+                            ...activeAsset,
+                            shareEntireAccount: true
+                          })
+                        }
+                        className="rounded-lg border border-amber-500/35 bg-amber-500/12 px-2.5 py-1 text-xs font-semibold text-amber-300 hover:bg-amber-500/25 cursor-pointer"
+                      >
+                        {t('inspector.addProviderCredBtn', {
+                          provider: activeAsset.provider,
+                          org: normalizeOrgName(activeAsset.organization)
+                        })}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onQuickAddCredentialForAsset({
+                          ...activeAsset,
+                          shareEntireAccount: false
+                        })
+                      }
+                      className="text-xs font-medium text-zinc-300 hover:text-amber-300 cursor-pointer"
+                    >
+                      {ins.addCredForAsset}
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -821,24 +951,39 @@ export function InfraMasterDetail({
                   )}
                 </div>
               ) : linkedCredentials.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-zinc-800/80 bg-[#101015] p-4 text-xs text-zinc-500">
-                  {ins.noLinkedVault}
+                <div className="rounded-xl border border-dashed border-zinc-800/80 bg-[#101015] p-4 text-xs text-zinc-400">
+                  {t('inspector.noLinkedVault', {
+                    provider: activeAsset.provider || activeAsset.name,
+                    org: normalizeOrgName(activeAsset.organization)
+                  })}
                 </div>
               ) : (
                 <div className="space-y-2">
                   {linkedCredentials.map((cred) => {
                     const rev = revealedSecrets[cred.id];
                     const loginUrl = cred.url || activeAsset.panelUrl;
+                    const isShared = cred.linkScope === 'shared_account';
                     return (
                       <div
                         key={cred.id}
                         className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800/90 bg-[#121218] px-3.5 py-2.5 text-xs"
                       >
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="font-semibold text-zinc-100">{cred.title}</span>
-                            <span className="rounded bg-zinc-800 px-1.5 py-0.5 text-xs text-amber-300">
-                              {messages.vaultCategories[cred.category] || cred.category}
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-xs font-medium ${
+                                isShared
+                                  ? 'bg-emerald-500/15 text-emerald-300'
+                                  : 'bg-zinc-800 text-amber-300'
+                              }`}
+                            >
+                              {isShared
+                                ? t('inspector.sharedAccountBadge', {
+                                    provider: activeAsset.provider || cred.systemName,
+                                    org: normalizeOrgName(cred.organization)
+                                  })
+                                : ins.specificAssetBadge}
                             </span>
                           </div>
                           <div className="mt-0.5 font-mono text-xs text-zinc-400">

@@ -10,6 +10,7 @@ import {
   Sparkles,
   Lock,
   LockOpen,
+  Building2,
   FolderGit2
 } from 'lucide-react';
 import { formatCurrency } from '../utils/vaultFilters';
@@ -18,6 +19,9 @@ export function Sidebar({
   appVersion,
   view,
   onViewChange,
+  organizations,
+  selectedOrg,
+  onSelectOrg,
   vpsCount,
   domainsCount,
   systemsCount,
@@ -111,7 +115,7 @@ export function Sidebar({
     <aside className="flex w-60 shrink-0 flex-col justify-between border-r border-zinc-800/80 bg-[#0d0d11] select-none">
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3.5">
         {/* Brand Header */}
-        <div className="mb-5 flex items-center gap-3 px-1 pt-0.5">
+        <div className="mb-3.5 flex items-center gap-3 px-1 pt-0.5">
           <div className="relative shrink-0">
             <img
               src="/barao-vault-logo.png"
@@ -134,6 +138,51 @@ export function Sidebar({
             <p className="truncate text-xs text-amber-400/90">
               {vaultStatus?.unlocked ? messages.brand.vaultUnlocked : messages.brand.vaultLocked}
             </p>
+          </div>
+        </div>
+
+        {/* TOP-LEVEL ORGANIZATION SWITCHER (Colibri / Phomenta / Pessoal) */}
+        <div className="mb-4 rounded-xl border border-zinc-800/90 bg-[#13131a] p-2">
+          <div className="mb-1.5 flex items-center gap-1.5 px-1 text-xs font-semibold text-zinc-400">
+            <Building2 className="size-3.5 text-amber-400" />
+            <span>{sb.orgLabel}</span>
+          </div>
+          <div className="grid grid-cols-2 gap-1">
+            <button
+              type="button"
+              onClick={() => onSelectOrg('')}
+              className={`truncate rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                !selectedOrg
+                  ? 'bg-amber-500 text-zinc-950 shadow-xs'
+                  : 'bg-[#0c0c10] text-zinc-400 hover:text-zinc-100'
+              }`}
+            >
+              {sb.allOrgs}
+            </button>
+            {(organizations || []).map((org) => {
+              const active = selectedOrg === org.key;
+              return (
+                <button
+                  key={org.key}
+                  type="button"
+                  onClick={() => onSelectOrg(active ? '' : org.key)}
+                  className={`flex items-center justify-between gap-1 truncate rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-amber-500 text-zinc-950 shadow-xs'
+                      : 'bg-[#0c0c10] text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100'
+                  }`}
+                >
+                  <span className="truncate">{org.name}</span>
+                  <span
+                    className={`font-mono text-xs tabular-nums ${
+                      active ? 'text-zinc-900' : 'text-zinc-500'
+                    }`}
+                  >
+                    {org.assetsCount}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -228,8 +277,14 @@ export function Sidebar({
                       type="button"
                       onClick={() => {
                         onSelectProject(isProj ? '' : p.key);
-                        if (view !== 'infra' && view !== 'vault') {
-                          onViewChange('infra');
+                        if (
+                          view !== 'vps' &&
+                          view !== 'domains' &&
+                          view !== 'systems' &&
+                          view !== 'costs' &&
+                          view !== 'vault'
+                        ) {
+                          onViewChange('systems');
                         }
                       }}
                       className={`flex w-full items-center justify-between gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-colors cursor-pointer ${

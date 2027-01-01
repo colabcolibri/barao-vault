@@ -18,6 +18,9 @@ import { formatCurrency } from '../utils/vaultFilters';
 
 export function BentoOverview({
   snapshot,
+  scopedAssets,
+  scopedMonthlyBrl,
+  selectedOrg,
   mcpAdmin,
   security,
   locale,
@@ -33,10 +36,12 @@ export function BentoOverview({
   messages
 }) {
   const ov = messages.overview;
-  const assets = snapshot.assets || [];
+  const assets = scopedAssets || snapshot.assets || [];
   const hosts = assets.filter((a) => a.kind === 'vps');
   const pings = snapshot.pings || {};
   const costs = snapshot.costs || {};
+  const displayMonthlyBrl =
+    typeof scopedMonthlyBrl === 'number' ? scopedMonthlyBrl : costs.monthlyTotalBrl || 0;
   const ssh = snapshot.ssh || {};
   const vault = snapshot.vault || {};
   const tunnels = ssh.activeConnections || [];
@@ -273,17 +278,17 @@ export function BentoOverview({
               </div>
 
               <div className="mt-2 text-3xl font-black tracking-tight text-zinc-50 tabular-nums">
-                {formatCurrency(costs.monthlyTotalBrl || 0, 'BRL', locale)}
+                {formatCurrency(displayMonthlyBrl, 'BRL', locale)}
                 <span className="ml-1 text-xs font-normal text-zinc-400">/mês</span>
               </div>
 
               <div className="mt-1 text-xs text-zinc-300 tabular-nums">
                 {t('overview.finopsAnnual', {
-                  annual: formatCurrency(costs.annualTotalBrl || 0, 'BRL', locale)
+                  annual: formatCurrency(displayMonthlyBrl * 12, 'BRL', locale)
                 })}
               </div>
 
-              {byCurrency.length > 0 && (
+              {!selectedOrg && byCurrency.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-1.5">
                   {byCurrency.map(([cur, val]) => (
                     <span

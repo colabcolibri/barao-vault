@@ -15,8 +15,11 @@ import { ConfirmDialog } from './components/ConfirmDialog';
 import { useVaultData } from './hooks/useVaultData';
 import {
   compareSemver,
+  computeAssetMonthlyBrl,
   computeSecurityPosture,
+  getOrganizationSummaries,
   getProjectSummaries,
+  normalizeOrgName,
   normalizeTags,
   pickReleaseDownloadUrl
 } from './utils/vaultFilters';
@@ -26,6 +29,7 @@ const EMPTY_ASSET_FORM = {
   id: '',
   name: '',
   kind: 'vps',
+  organization: 'Colibri',
   environment: 'prod',
   provider: '',
   group: '',
@@ -47,9 +51,10 @@ const EMPTY_ASSET_FORM = {
 export default function App() {
   const { locale, setLocale, t, messages } = useI18n();
   const [view, setView] = useState('overview');
-  const [appVersion, setAppVersion] = useState('0.5.0');
+  const [appVersion, setAppVersion] = useState('0.6.0');
   const [updateInfo, setUpdateInfo] = useState(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [selectedOrg, setSelectedOrg] = useState('');
   const [selectedProject, setSelectedProject] = useState('');
   const [selectedAssetId, setSelectedAssetId] = useState(null);
   const [selectedVaultId, setSelectedVaultId] = useState(null);
@@ -180,23 +185,50 @@ export default function App() {
     [fixKeyPermissions]
   );
 
-  const projects = useMemo(
-    () => getProjectSummaries(snapshot.assets, vaultItems, snapshot.settings),
+  const organizations = useMemo(
+    () => getOrganizationSummaries(snapshot.assets, vaultItems, snapshot.settings),
     [snapshot.assets, vaultItems, snapshot.settings]
   );
 
+  const projects = useMemo(
+    () =>
+      getProjectSummaries(
+        snapshot.assets,
+        vaultItems,
+        snapshot.settings,
+        selectedOrg
+      ),
+    [snapshot.assets, vaultItems, snapshot.settings, selectedOrg]
+  );
+
+  const orgScopedAssets = useMemo(() => {
+    const all = snapshot.assets || [];
+    if (!selectedOrg) return all;
+    return all.filter(
+      (a) => normalizeOrgName(a.organization).toLowerCase() === selectedOrg.toLowerCase()
+    );
+  }, [snapshot.assets, selectedOrg]);
+
+  const orgScopedMonthlyBrl = useMemo(
+    () =>
+      orgScopedAssets.reduce(
+        (acc, a) => acc + computeAssetMonthlyBrl(a, snapshot.settings),
+        0
+      ),
+    [orgScopedAssets, snapshot.settings]
+  );
+
   const stationCounts = useMemo(() => {
-    const list = snapshot.assets || [];
     let vps = 0;
     let domains = 0;
     let systems = 0;
-    for (const a of list) {
+    for (const a of orgScopedAssets) {
       if (a.kind === 'vps') vps += 1;
       else if (a.kind === 'domain') domains += 1;
       else systems += 1;
     }
     return { vps, domains, systems };
-  }, [snapshot.assets]);
+  }, [orgScopedAssets]);
 
   const stationForKind = (kind) => {
     if (kind === 'vps') return 'vps';
@@ -204,8 +236,15 @@ export default function App() {
     return 'systems';
   };
 
+  const handleSelectOrg = useCallback((orgKey) => {
+    setSelectedOrg(orgKey);
+    setSelectedProject('');
+  }, []);
+
   const handleOpenNewAsset = useCallback(() => {
     const defaultKey = snapshot.ssh?.keys?.[0]?.privatePath || '';
+    const activeOrgName =
+      organizations.find((o) => o.key === selectedOrg)?.name || 'Colibri';
     const activeProjName =
       projects.find((p) => p.key === selectedProject)?.name || '';
     const defaultKind =
@@ -213,12 +252,13 @@ export default function App() {
     setAssetForm({
       ...EMPTY_ASSET_FORM,
       kind: defaultKind,
+      organization: activeOrgName,
       billingCycle: defaultKind === 'vps' || defaultKind === 'saas' ? 'monthly' : 'yearly',
       sshKeyPath: defaultKind === 'vps' ? defaultKey : '',
       group: activeProjName
     });
     setShowAssetModal(true);
-  }, [snapshot.ssh?.keys, projects, selectedProject, view]);
+  }, [snapshot.ssh?.keys, organizations, selectedOrg, projects, selectedProject, view]);
 
   const handleInspectAsset = useCallback(
     (assetId) => {
@@ -241,6 +281,7 @@ export default function App() {
         id: assetForm.id || '',
         name: assetForm.name,
         kind: assetForm.kind,
+        organization: assetForm.organization || 'Colibri',
         environment: assetForm.environment,
         provider: assetForm.provider,
         group: assetForm.group,
@@ -278,6 +319,7 @@ export default function App() {
       id: asset.id,
       name: asset.name || '',
       kind: asset.kind || 'vps',
+      organization: asset.organization || 'Colibri',
       environment: asset.environment || 'prod',
       provider: asset.provider || '',
       group: asset.group || '',
@@ -360,6 +402,9 @@ export default function App() {
         appVersion={appVersion}
         view={view}
         onViewChange={setView}
+        organizations={organizations}
+        selectedOrg={selectedOrg}
+        onSelectOrg={handleSelectOrg}
         vpsCount={stationCounts.vps}
         domainsCount={stationCounts.domains}
         systemsCount={stationCounts.systems}
@@ -368,7 +413,7 @@ export default function App() {
         unimportedSshCount={unimportedSshCount}
         looseKeysCount={security.looseKeysCount}
         vaultStatus={snapshot.vault}
-        monthlyBrl={snapshot.costs?.monthlyTotalBrl || 0}
+        monthlyBrl={orgScopedMonthlyBrl}
         mcpEnabled={Boolean(mcpAdmin?.policy?.enabled)}
         projects={projects}
         selectedProject={selectedProject}
@@ -407,6 +452,9 @@ export default function App() {
         {view === 'overview' && (
           <BentoOverview
             snapshot={snapshot}
+            scopedAssets={orgScopedAssets}
+            scopedMonthlyBrl={orgScopedMonthlyBrl}
+            selectedOrg={selectedOrg}
             mcpAdmin={mcpAdmin}
             security={security}
             locale={locale}
@@ -428,6 +476,7 @@ export default function App() {
             stationMode={view}
             snapshot={snapshot}
             vaultItems={vaultItems}
+            selectedOrg={selectedOrg}
             selectedProject={selectedProject}
             selectedAssetId={selectedAssetId}
             onSelectAssetId={setSelectedAssetId}
@@ -472,6 +521,7 @@ export default function App() {
             vaultStatus={snapshot.vault}
             items={vaultItems}
             assets={snapshot.assets}
+            selectedOrg={selectedOrg}
             selectedProject={selectedProject}
             selectedVaultId={selectedVaultId}
             onSelectVaultId={setSelectedVaultId}
@@ -497,6 +547,7 @@ export default function App() {
             assets={snapshot.assets}
             costs={snapshot.costs}
             settings={snapshot.settings}
+            selectedOrg={selectedOrg}
             selectedProject={selectedProject}
             locale={locale}
             onSaveSettings={saveSettings}

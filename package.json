@@ -1,6 +1,6 @@
 {
   "name": "barao-vault",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
   "description": "Barão Vault — Cofre local de senhas de sistemas, servidores VPS, chaves SSH, custos e MCP (macOS, Windows e Linux)",

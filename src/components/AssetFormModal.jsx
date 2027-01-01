@@ -17,6 +17,8 @@ const QUICK_TYPES = [
   { id: 'saas', icon: Cloud }
 ];
 
+const ORG_PRESETS = ['Colibri', 'Phomenta', 'Pessoal'];
+
 export function AssetFormModal({
   open,
   form,
@@ -73,6 +75,30 @@ export function AssetFormModal({
                   >
                     <Icon className={`size-4 ${active ? 'text-amber-400' : 'text-zinc-500'}`} />
                     <span className="truncate">{messages.kinds[qt.id]}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Step 1.5: Organization Picker (Colibri / Phomenta / Pessoal) */}
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold text-zinc-300">{f.orgLabel}</label>
+            <div className="grid grid-cols-3 gap-2">
+              {ORG_PRESETS.map((orgName) => {
+                const active = (form.organization || 'Colibri') === orgName;
+                return (
+                  <button
+                    key={orgName}
+                    type="button"
+                    onClick={() => setField('organization', orgName)}
+                    className={`rounded-xl border py-2 px-3 text-xs font-bold transition-all cursor-pointer ${
+                      active
+                        ? 'border-amber-500/60 bg-amber-500 text-zinc-950'
+                        : 'border-zinc-800 bg-[#0b0b0f] text-zinc-300 hover:border-zinc-700'
+                    }`}
+                  >
+                    {orgName}
                   </button>
                 );
               })}

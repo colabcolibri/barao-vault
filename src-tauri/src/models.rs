@@ -104,6 +104,8 @@ pub struct InfraAsset {
     pub name: String,
     #[serde(default = "default_asset_kind")]
     pub kind: String,
+    #[serde(default = "default_organization")]
+    pub organization: String,
     #[serde(default)]
     pub provider: String,
     #[serde(default = "default_environment")]
@@ -144,6 +146,9 @@ pub struct InfraAsset {
 
 fn default_asset_kind() -> String {
     "vps".to_string()
+}
+fn default_organization() -> String {
+    "Colibri".to_string()
 }
 fn default_environment() -> String {
     "prod".to_string()
@@ -241,6 +246,7 @@ pub struct CostsSummary {
     pub paid_assets_count: usize,
     pub total_assets_count: usize,
     pub by_currency_monthly: BTreeMap<String, f64>,
+    pub by_organization: Vec<CostBucket>,
     pub by_group: Vec<CostBucket>,
     pub by_kind: Vec<CostBucket>,
     pub by_provider: Vec<CostBucket>,
@@ -256,6 +262,7 @@ pub fn compute_costs_summary(assets: &[InfraAsset], settings: &AppSettings) -> C
     let mut monthly_total_brl = 0.0;
     let mut paid_assets_count = 0usize;
     let mut by_currency: BTreeMap<String, f64> = BTreeMap::new();
+    let mut org_map: BTreeMap<String, (f64, usize)> = BTreeMap::new();
     let mut group_map: BTreeMap<String, (f64, usize)> = BTreeMap::new();
     let mut kind_map: BTreeMap<String, (f64, usize)> = BTreeMap::new();
     let mut provider_map: BTreeMap<String, (f64, usize)> = BTreeMap::new();
@@ -278,6 +285,15 @@ pub fn compute_costs_summary(assets: &[InfraAsset], settings: &AppSettings) -> C
             };
             *by_currency.entry(cur_key).or_insert(0.0) += raw_monthly;
         }
+
+        let org_label = if a.organization.trim().is_empty() {
+            "Colibri".to_string()
+        } else {
+            a.organization.trim().to_string()
+        };
+        let oe = org_map.entry(org_label).or_insert((0.0, 0));
+        oe.0 += monthly_brl;
+        oe.1 += 1;
 
         let group_label = if a.group.trim().is_empty() {
             "Sem Projeto".to_string()
@@ -365,6 +381,7 @@ pub fn compute_costs_summary(assets: &[InfraAsset], settings: &AppSettings) -> C
         paid_assets_count,
         total_assets_count: assets.len(),
         by_currency_monthly: by_currency,
+        by_organization: to_buckets(org_map),
         by_group: to_buckets(group_map),
         by_kind: to_buckets(kind_map),
         by_provider: to_buckets(provider_map),
@@ -380,6 +397,8 @@ pub struct VaultRecord {
     pub title: String,
     #[serde(default = "default_vault_category")]
     pub category: String,
+    #[serde(default = "default_organization")]
+    pub organization: String,
     #[serde(default)]
     pub system_name: String,
     #[serde(default)]
@@ -414,6 +433,7 @@ pub struct VaultItemMeta {
     pub id: String,
     pub title: String,
     pub category: String,
+    pub organization: String,
     pub system_name: String,
     pub username: String,
     pub url: String,
@@ -433,6 +453,11 @@ impl From<&VaultRecord> for VaultItemMeta {
             id: r.id.clone(),
             title: r.title.clone(),
             category: r.category.clone(),
+            organization: if r.organization.trim().is_empty() {
+                "Colibri".to_string()
+            } else {
+                r.organization.clone()
+            },
             system_name: r.system_name.clone(),
             username: r.username.clone(),
             url: r.url.clone(),
@@ -533,6 +558,7 @@ mod tests {
             id: "vps-prod".into(),
             name: "VPS Hetzner Prod".into(),
             kind: "vps".into(),
+            organization: "Colibri".into(),
             provider: "Hetzner".into(),
             environment: "prod".into(),
             group: "Colibri".into(),
@@ -556,6 +582,7 @@ mod tests {
             id: "dom-main".into(),
             name: "Dominio Principal".into(),
             kind: "domain".into(),
+            organization: "Colibri".into(),
             provider: "Cloudflare".into(),
             environment: "prod".into(),
             group: "Colibri".into(),

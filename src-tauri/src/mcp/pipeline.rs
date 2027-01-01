@@ -907,6 +907,7 @@ mod tests {
                     id: "pg-prod".into(),
                     title: "Postgres Prod".into(),
                     category: "database".into(),
+                    organization: "Colibri".into(),
                     system_name: "Postgres".into(),
                     username: "postgres".into(),
                     url: "".into(),

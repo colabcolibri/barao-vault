@@ -669,6 +669,7 @@ mod tests {
             id: "hetzner-console".into(),
             title: "Painel Hetzner".into(),
             category: "panel".into(),
+            organization: "Colibri".into(),
             system_name: "Hetzner".into(),
             username: "sergio@exemplo.com".into(),
             url: "https://console.hetzner.cloud".into(),

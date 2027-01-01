@@ -23,6 +23,7 @@ const EMPTY_VAULT_FORM = {
   id: '',
   title: '',
   category: 'system_login',
+  organization: 'Colibri',
   systemName: '',
   username: '',
   url: '',
@@ -33,6 +34,8 @@ const EMPTY_VAULT_FORM = {
   notesLabel: '',
   tagsInput: ''
 };
+
+const ORG_PRESETS = ['Colibri', 'Phomenta', 'Pessoal'];
 
 function generateStrongSecret(len = 24) {
   const alphabet =
@@ -46,6 +49,7 @@ export function VaultView({
   vaultStatus,
   items,
   assets,
+  selectedOrg,
   selectedProject,
   selectedVaultId,
   onSelectVaultId,
@@ -78,15 +82,21 @@ export function VaultView({
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState(EMPTY_VAULT_FORM);
 
-  // Open modal automatically when user clicked "+ Link Credential" from a VPS Inspector
+  // Open modal automatically when user clicked "+ Link Credential" or "+ Shared Account Login"
   useEffect(() => {
     if (pendingDraftAsset && vaultStatus?.unlocked) {
+      const org = pendingDraftAsset.organization || 'Colibri';
+      const prov = pendingDraftAsset.provider || pendingDraftAsset.name || '';
+      const isShared = Boolean(pendingDraftAsset.shareEntireAccount);
       setForm({
         ...EMPTY_VAULT_FORM,
-        linkedAssetId: pendingDraftAsset.id,
-        group: pendingDraftAsset.group || '',
-        systemName: pendingDraftAsset.provider || pendingDraftAsset.name || '',
-        category: pendingDraftAsset.host ? 'vps_ssh' : 'system_login'
+        title: isShared && prov ? `Conta ${prov} (${org})` : pendingDraftAsset.name ? `Acesso ${pendingDraftAsset.name}` : '',
+        organization: org,
+        linkedAssetId: isShared ? '' : pendingDraftAsset.id || '',
+        group: isShared ? '' : pendingDraftAsset.group || '',
+        systemName: prov,
+        url: pendingDraftAsset.panelUrl || '',
+        category: !isShared && pendingDraftAsset.host ? 'vps_ssh' : 'system_login'
       });
       setShowModal(true);
       onConsumePendingDraft?.();
@@ -101,13 +111,18 @@ export function VaultView({
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const orgNeedle = String(selectedOrg || '').trim().toLowerCase();
     const proj = String(selectedProject || '').trim().toLowerCase();
     return (items || []).filter((item) => {
       if (catFilter !== 'all' && item.category !== catFilter) return false;
+      if (orgNeedle && String(item.organization || 'Colibri').trim().toLowerCase() !== orgNeedle) {
+        return false;
+      }
       if (proj && String(item.group || '').trim().toLowerCase() !== proj) return false;
       if (!q) return true;
       const hay = [
         item.title,
+        item.organization,
         item.systemName,
         item.username,
         item.url,
@@ -120,7 +135,7 @@ export function VaultView({
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [items, search, catFilter, selectedProject]);
+  }, [items, search, catFilter, selectedOrg, selectedProject]);
 
   useEffect(() => {
     if (filteredItems.length === 0) return;
@@ -266,6 +281,7 @@ export function VaultView({
         id: full.id,
         title: full.title || '',
         category: full.category || 'system_login',
+        organization: full.organization || 'Colibri',
         systemName: full.systemName || '',
         username: full.username || '',
         url: full.url || '',
@@ -289,6 +305,7 @@ export function VaultView({
         id: form.id || '',
         title: form.title,
         category: form.category,
+        organization: form.organization || 'Colibri',
         systemName: form.systemName,
         username: form.username,
         url: form.url,
@@ -767,6 +784,31 @@ export function VaultView({
 
             <div className="grid grid-cols-1 gap-3.5 overflow-y-auto p-5 sm:grid-cols-2">
               <div className="sm:col-span-2">
+                <label className="mb-1.5 block text-xs font-medium text-zinc-300">
+                  {vf.orgLabel}
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {ORG_PRESETS.map((orgName) => {
+                    const active = (form.organization || 'Colibri') === orgName;
+                    return (
+                      <button
+                        key={orgName}
+                        type="button"
+                        onClick={() => setForm({ ...form, organization: orgName })}
+                        className={`rounded-lg border py-1.5 px-3 text-xs font-bold transition-all cursor-pointer ${
+                          active
+                            ? 'border-amber-500/60 bg-amber-500 text-zinc-950'
+                            : 'border-zinc-800 bg-[#09090c] text-zinc-300 hover:border-zinc-700'
+                        }`}
+                      >
+                        {orgName}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="sm:col-span-2">
                 <label className="mb-1 block text-xs font-medium text-zinc-300">
                   {vf.titleLabel}
                 </label>
@@ -832,11 +874,18 @@ export function VaultView({
                   className="w-full rounded-lg border border-zinc-700 bg-[#09090c] px-3 py-2 text-xs text-zinc-100 outline-none focus:border-amber-500"
                 >
                   <option value="">{vf.noLinkedAsset}</option>
-                  {(assets || []).map((a) => (
-                    <option key={a.id} value={a.id}>
-                      {a.name} {a.host ? `(${a.host})` : ''}
-                    </option>
-                  ))}
+                  {(assets || [])
+                    .filter(
+                      (a) =>
+                        !form.organization ||
+                        (a.organization || 'Colibri').toLowerCase() ===
+                          form.organization.toLowerCase()
+                    )
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} {a.host ? `(${a.host})` : ''}
+                      </option>
+                    ))}
                 </select>
               </div>
 

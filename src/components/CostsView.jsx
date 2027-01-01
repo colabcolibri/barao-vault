@@ -58,6 +58,7 @@ export function CostsView({
   assets,
   costs,
   settings,
+  selectedOrg,
   selectedProject,
   locale,
   onSaveSettings,
@@ -98,13 +99,20 @@ export function CostsView({
 
   const scopedAssets = useMemo(() => {
     const list = assets || [];
-    if (!selectedProject) return list;
-    const needle = selectedProject.trim().toLowerCase();
+    const orgNeedle = String(selectedOrg || '').trim().toLowerCase();
+    const projNeedle = String(selectedProject || '').trim().toLowerCase();
     return list.filter((a) => {
-      const grp = String(a.group || '').trim().toLowerCase();
-      return needle === '__ungrouped__' ? !grp : grp === needle;
+      if (orgNeedle) {
+        const aOrg = String(a.organization || 'Colibri').trim().toLowerCase();
+        if (aOrg !== orgNeedle) return false;
+      }
+      if (projNeedle) {
+        const grp = String(a.group || '').trim().toLowerCase();
+        if (projNeedle === '__ungrouped__' ? grp : grp !== projNeedle) return false;
+      }
+      return true;
     });
-  }, [assets, selectedProject]);
+  }, [assets, selectedOrg, selectedProject]);
 
   const { monthlyItems, yearlyItems, oneTimeItems, scopedMonthlyBrl, byCur } = useMemo(() => {
     const monthly = [];
@@ -151,10 +159,10 @@ export function CostsView({
 
   const renewals = useMemo(() => {
     const all = costs?.upcomingRenewals || [];
-    if (!selectedProject) return all;
+    if (!selectedProject && !selectedOrg) return all;
     const validIds = new Set(scopedAssets.map((a) => a.id));
     return all.filter((r) => validIds.has(r.assetId));
-  }, [costs?.upcomingRenewals, scopedAssets, selectedProject]);
+  }, [costs?.upcomingRenewals, scopedAssets, selectedOrg, selectedProject]);
 
   function renderSubscriptionTable(rows, emptyLabel, isOneTime = false) {
     if (rows.length === 0) {
@@ -190,13 +198,16 @@ export function CostsView({
                     </div>
                   </td>
                   <td className="px-4 py-3">
-                    {item.group ? (
-                      <span className="rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-300">
-                        {item.group}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-md bg-zinc-800 px-2 py-0.5 text-xs font-medium text-zinc-200">
+                        {item.organization || 'Colibri'}
                       </span>
-                    ) : (
-                      <span className="text-zinc-500">—</span>
-                    )}
+                      {item.group && item.group !== item.organization && (
+                        <span className="rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-300">
+                          {item.group}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="px-4 py-3 text-right font-mono tabular-nums">
                     {hasPrice ? (
@@ -447,20 +458,19 @@ export function CostsView({
         )}
 
         {/* Paid-Only Breakdown Charts (Zero $0 noise!) */}
-        {!selectedProject && (
+        {!selectedProject && !selectedOrg && (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+            <BucketList
+              title={c.byOrgTitle}
+              buckets={costs?.byOrganization}
+              totalMonthly={costs?.monthlyTotalBrl || 0}
+              locale={locale}
+            />
             <BucketList
               title={c.byProjectTitle}
               buckets={costs?.byGroup}
               totalMonthly={costs?.monthlyTotalBrl || 0}
               locale={locale}
-            />
-            <BucketList
-              title={c.byKindTitle}
-              buckets={costs?.byKind}
-              totalMonthly={costs?.monthlyTotalBrl || 0}
-              locale={locale}
-              kindLabels={messages.kinds}
             />
             <BucketList
               title={c.byProviderTitle}
