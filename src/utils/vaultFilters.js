@@ -243,41 +243,70 @@ export function findActiveConnectionsForAsset(asset, connections = []) {
 }
 
 export function computeSecurityPosture(snapshot = {}, mcpAdmin = null) {
-  let score = 100;
   const warnings = [];
-
   const vault = snapshot?.vault || {};
-  if (!vault.initialized) {
-    score -= 28;
-    warnings.push('vault_uninit');
-  }
-
   const keys = snapshot?.ssh?.keys || [];
   const looseKeys = keys.filter((k) => !k.permissionsSecure);
-  if (looseKeys.length > 0) {
-    score -= Math.min(25, looseKeys.length * 12);
-    warnings.push('ssh_loose_perms');
-  }
-
   const renewals = snapshot?.costs?.upcomingRenewals || [];
   const overdue = renewals.filter((r) => r.urgency === 'overdue');
-  if (overdue.length > 0) {
-    score -= Math.min(20, overdue.length * 10);
-    warnings.push('overdue_renewals');
-  }
 
   const policy = mcpAdmin?.policy;
-  if (policy) {
-    const adminInfra = policy.byRole?.admin?.infra || [];
-    const adminVault = policy.byRole?.admin?.vault || [];
-    if (adminInfra.includes('delete') || adminVault.includes('delete')) {
-      score -= 8;
-      warnings.push('mcp_delete_enabled');
+  const adminInfra = policy?.byRole?.admin?.infra || [];
+  const adminVault = policy?.byRole?.admin?.vault || [];
+  const mcpDeleteEnabled =
+    Boolean(policy?.enabled) &&
+    (adminInfra.includes('delete') || adminVault.includes('delete'));
+
+  const vaultOk = Boolean(vault.initialized);
+  const sshOk = looseKeys.length === 0;
+  const renewalsOk = overdue.length === 0;
+  const mcpOk = !mcpDeleteEnabled;
+
+  if (!vaultOk) warnings.push('vault_uninit');
+  if (!sshOk) warnings.push('ssh_loose_perms');
+  if (!renewalsOk) warnings.push('overdue_renewals');
+  if (!mcpOk) warnings.push('mcp_delete_enabled');
+
+  const checks = [
+    {
+      id: 'vault',
+      weight: 25,
+      ok: vaultOk,
+      targetView: 'vault'
+    },
+    {
+      id: 'ssh_keys',
+      weight: 25,
+      ok: sshOk,
+      count: looseKeys.length,
+      loosePaths: looseKeys.map((k) => k.privatePath),
+      targetView: 'ssh_keys'
+    },
+    {
+      id: 'renewals',
+      weight: 25,
+      ok: renewalsOk,
+      count: overdue.length,
+      targetView: 'costs'
+    },
+    {
+      id: 'mcp_guard',
+      weight: 25,
+      ok: mcpOk,
+      targetView: 'mcp'
     }
-  }
+  ];
+
+  const score = checks.reduce((acc, item) => acc + (item.ok ? item.weight : 0), 0);
+  const completedCount = checks.filter((c) => c.ok).length;
+  const pendingCount = checks.length - completedCount;
 
   return {
-    score: Math.max(20, score),
+    score,
+    totalChecks: checks.length,
+    completedCount,
+    pendingCount,
+    checks,
     looseKeysCount: looseKeys.length,
     overdueCount: overdue.length,
     warnings

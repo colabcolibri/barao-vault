@@ -4,6 +4,7 @@ import {
   Terminal,
   Activity,
   ShieldCheck,
+  CheckCircle2,
   AlertTriangle,
   Sparkles,
   Laptop,
@@ -26,6 +27,7 @@ export function BentoOverview({
   onImportSsh,
   onInspectAsset,
   onGoToView,
+  onFixAllLooseKeys,
   onNewAsset,
   t,
   messages
@@ -346,45 +348,101 @@ export function BentoOverview({
             </div>
           </section>
 
-          {/* BOTTOM ROW 2: Health & Protection */}
-          <section
-            onClick={() => onGoToView('ssh_keys')}
-            className="bv-surface flex flex-col justify-between rounded-2xl p-5 hover:border-emerald-500/30 transition-colors cursor-pointer lg:col-span-4"
-          >
-            <div className="space-y-2.5">
+          {/* BOTTOM ROW 2: Health & Protection (Actionable Checklist) */}
+          <section className="bv-surface flex flex-col justify-between rounded-2xl p-5 lg:col-span-4">
+            <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-2 text-sm font-bold text-zinc-100">
-                  <ShieldCheck className="size-4 text-emerald-400" />
+                  <ShieldCheck
+                    className={`size-4 ${
+                      security.pendingCount === 0 ? 'text-emerald-400' : 'text-amber-400'
+                    }`}
+                  />
                   {ov.postureTitle}
                 </span>
-                <span className="text-xs font-bold text-emerald-400 tabular-nums">
-                  {security.score}%
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
+                    security.pendingCount === 0
+                      ? 'bg-emerald-500/15 text-emerald-400'
+                      : 'bg-amber-500/15 text-amber-300'
+                  }`}
+                >
+                  {security.score}% ({security.completedCount}/{security.totalChecks})
                 </span>
               </div>
 
-              <div className="space-y-1.5 text-xs">
-                {security.warnings.length === 0 ? (
-                  <p className="text-emerald-300">{messages.security.healthy}</p>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    security.pendingCount === 0 ? 'bg-emerald-400' : 'bg-amber-400'
+                  }`}
+                  style={{ width: `${security.score}%` }}
+                />
+              </div>
+
+              <div className="space-y-2 text-xs">
+                {security.pendingCount === 0 ? (
+                  <div className="flex items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2.5 text-emerald-300">
+                    <CheckCircle2 className="size-4 shrink-0 text-emerald-400" />
+                    <span>{messages.security.healthy}</span>
+                  </div>
                 ) : (
                   <>
-                    {security.warnings.includes('vault_uninit') && (
-                      <div className="flex items-center gap-1.5 text-amber-300">
-                        <AlertTriangle className="size-3.5 shrink-0" />
-                        <span>{messages.security.warnVaultUninit}</span>
-                      </div>
-                    )}
-                    {security.looseKeysCount > 0 && (
-                      <div className="flex items-center gap-1.5 text-amber-300">
-                        <AlertTriangle className="size-3.5 shrink-0" />
+                    {(security.checks || [])
+                      .filter((c) => !c.ok)
+                      .map((item) => {
+                        let title = messages.security.mcpPendingTitle;
+                        let btnLabel = messages.security.mcpActionBtn;
+                        let run = () => onGoToView('mcp');
+
+                        if (item.id === 'vault') {
+                          title = messages.security.vaultPendingTitle;
+                          btnLabel = messages.security.vaultActionBtn;
+                          run = () => onGoToView('vault');
+                        } else if (item.id === 'ssh_keys') {
+                          title = t('security.sshPendingTitle', { count: item.count || 1 });
+                          btnLabel = messages.security.sshFixNowBtn;
+                          run = () => onFixAllLooseKeys?.(item.loosePaths || []);
+                        } else if (item.id === 'renewals') {
+                          title = t('security.renewalsPendingTitle', { count: item.count || 1 });
+                          btnLabel = messages.security.renewalsActionBtn;
+                          run = () => onGoToView('costs');
+                        }
+
+                        return (
+                          <div
+                            key={item.id}
+                            className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3"
+                          >
+                            <div className="flex items-start justify-between gap-2 text-amber-200">
+                              <span className="flex items-center gap-1.5 font-semibold">
+                                <AlertTriangle className="size-3.5 shrink-0 text-amber-400" />
+                                {title}
+                              </span>
+                              <span className="shrink-0 font-mono text-amber-300">
+                                +{item.weight}%
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={run}
+                              className="mt-2 inline-flex items-center rounded-lg bg-amber-500 px-3 py-1 text-xs font-bold text-zinc-950 hover:bg-amber-400 transition-colors cursor-pointer"
+                            >
+                              {btnLabel}
+                            </button>
+                          </div>
+                        );
+                      })}
+
+                    {security.completedCount > 0 && (
+                      <div className="flex items-center gap-1.5 pt-0.5 text-zinc-400">
+                        <CheckCircle2 className="size-3.5 shrink-0 text-emerald-400" />
                         <span>
-                          {t('security.warnLooseKeys', { count: security.looseKeysCount })}
+                          {t('security.completedSummary', {
+                            count: security.completedCount,
+                            total: security.totalChecks
+                          })}
                         </span>
-                      </div>
-                    )}
-                    {security.overdueCount > 0 && (
-                      <div className="flex items-center gap-1.5 text-red-400">
-                        <AlertTriangle className="size-3.5 shrink-0" />
-                        <span>{t('security.warnOverdue', { count: security.overdueCount })}</span>
                       </div>
                     )}
                   </>

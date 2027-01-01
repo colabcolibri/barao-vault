@@ -90,11 +90,21 @@ test('i18n dictionaries pt-BR and en-US have matching top-level and nested keys'
 test('computeSecurityPosture, getProjectSummaries and findLinkedSshKey link context cleanly', () => {
   const posture = computeSecurityPosture({
     vault: { initialized: true },
-    ssh: { keys: [{ name: 'id_ed25519', permissionsSecure: false }] },
+    ssh: { keys: [{ name: 'id_ed25519', privatePath: '~/.ssh/id_ed25519', permissionsSecure: false }] },
     costs: { upcomingRenewals: [] }
   });
   assert.equal(posture.looseKeysCount, 1);
-  assert.ok(posture.score < 100);
+  assert.equal(posture.score, 75);
+  assert.equal(posture.completedCount, 3);
+  assert.equal(posture.pendingCount, 1);
+
+  const fullPosture = computeSecurityPosture({
+    vault: { initialized: true },
+    ssh: { keys: [{ name: 'id_ed25519', permissionsSecure: true }] },
+    costs: { upcomingRenewals: [] }
+  });
+  assert.equal(fullPosture.score, 100);
+  assert.equal(fullPosture.pendingCount, 0);
 
   const projects = getProjectSummaries(
     [{ name: 'VPS', group: 'Colibri', costAmount: 10, costCurrency: 'EUR', billingCycle: 'monthly' }],

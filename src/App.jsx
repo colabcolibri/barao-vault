@@ -47,7 +47,7 @@ const EMPTY_ASSET_FORM = {
 export default function App() {
   const { locale, setLocale, t, messages } = useI18n();
   const [view, setView] = useState('overview');
-  const [appVersion, setAppVersion] = useState('0.4.0');
+  const [appVersion, setAppVersion] = useState('0.4.1');
   const [updateInfo, setUpdateInfo] = useState(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [selectedProject, setSelectedProject] = useState('');
@@ -169,6 +169,15 @@ export default function App() {
   const security = useMemo(
     () => computeSecurityPosture(snapshot, mcpAdmin),
     [snapshot, mcpAdmin]
+  );
+
+  const handleFixAllLooseKeys = useCallback(
+    async (paths = []) => {
+      for (const p of paths) {
+        await fixKeyPermissions(p);
+      }
+    },
+    [fixKeyPermissions]
   );
 
   const projects = useMemo(
@@ -353,6 +362,8 @@ export default function App() {
               openExternal(updateInfo.directAssetUrl || updateInfo.pageUrl);
             }
           }}
+          onGoToView={setView}
+          onFixAllLooseKeys={handleFixAllLooseKeys}
           onToggleLocale={() => setLocale(locale === 'pt-BR' ? 'en-US' : 'pt-BR')}
           onOpenSpotlight={() => setShowSpotlight(true)}
           onNewAsset={handleOpenNewAsset}
@@ -374,6 +385,7 @@ export default function App() {
             onImportSsh={importSshConfig}
             onInspectAsset={handleInspectAsset}
             onGoToView={setView}
+            onFixAllLooseKeys={handleFixAllLooseKeys}
             onNewAsset={handleOpenNewAsset}
             t={t}
             messages={messages}

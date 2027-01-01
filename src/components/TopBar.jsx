@@ -1,8 +1,11 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Search,
   ShieldCheck,
   ShieldAlert,
+  CheckCircle2,
+  AlertTriangle,
+  ChevronDown,
   Lock,
   Globe,
   RefreshCw,
@@ -18,6 +21,8 @@ export function TopBar({
   checkingUpdate,
   onCheckUpdates,
   onDownloadUpdate,
+  onGoToView,
+  onFixAllLooseKeys,
   onToggleLocale,
   onOpenSpotlight,
   onNewAsset,
@@ -26,10 +31,93 @@ export function TopBar({
   t,
   messages
 }) {
-  const isHealthy = (security?.score || 100) >= 85;
+  const [showSecurityPopover, setShowSecurityPopover] = useState(false);
+  const popoverRef = useRef(null);
+
+  const score = security?.score ?? 100;
+  const pendingCount = security?.pendingCount ?? 0;
+  const completedCount = security?.completedCount ?? 4;
+  const totalChecks = security?.totalChecks ?? 4;
+  const isHealthy = pendingCount === 0;
+  const secMsg = messages.security;
+
+  useEffect(() => {
+    if (!showSecurityPopover) return undefined;
+    function handleOutside(e) {
+      if (popoverRef.current && !popoverRef.current.contains(e.target)) {
+        setShowSecurityPopover(false);
+      }
+    }
+    function handleEsc(e) {
+      if (e.key === 'Escape') setShowSecurityPopover(false);
+    }
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [showSecurityPopover]);
+
+  const sortedChecks = [...(security?.checks || [])].sort(
+    (a, b) => Number(a.ok) - Number(b.ok)
+  );
+
+  function renderCheckCopy(item) {
+    if (item.id === 'vault') {
+      return {
+        title: item.ok ? secMsg.vaultOkTitle : secMsg.vaultPendingTitle,
+        desc: item.ok ? null : secMsg.vaultPendingDesc,
+        actionLabel: item.ok ? null : secMsg.vaultActionBtn,
+        onAction: () => {
+          setShowSecurityPopover(false);
+          onGoToView?.('vault');
+        }
+      };
+    }
+    if (item.id === 'ssh_keys') {
+      return {
+        title: item.ok
+          ? secMsg.sshOkTitle
+          : t('security.sshPendingTitle', { count: item.count || 1 }),
+        desc: item.ok ? null : secMsg.sshPendingDesc,
+        actionLabel: item.ok ? null : secMsg.sshFixNowBtn,
+        secondaryLabel: item.ok ? null : secMsg.sshViewBtn,
+        onAction: () => {
+          onFixAllLooseKeys?.(item.loosePaths || []);
+        },
+        onSecondary: () => {
+          setShowSecurityPopover(false);
+          onGoToView?.('ssh_keys');
+        }
+      };
+    }
+    if (item.id === 'renewals') {
+      return {
+        title: item.ok
+          ? secMsg.renewalsOkTitle
+          : t('security.renewalsPendingTitle', { count: item.count || 1 }),
+        desc: item.ok ? null : secMsg.renewalsPendingDesc,
+        actionLabel: item.ok ? null : secMsg.renewalsActionBtn,
+        onAction: () => {
+          setShowSecurityPopover(false);
+          onGoToView?.('costs');
+        }
+      };
+    }
+    return {
+      title: item.ok ? secMsg.mcpOkTitle : secMsg.mcpPendingTitle,
+      desc: item.ok ? null : secMsg.mcpPendingDesc,
+      actionLabel: item.ok ? null : secMsg.mcpActionBtn,
+      onAction: () => {
+        setShowSecurityPopover(false);
+        onGoToView?.('mcp');
+      }
+    };
+  }
 
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-zinc-800/80 bg-[#0c0c10]/90 px-4 backdrop-blur">
+    <header className="relative z-30 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-zinc-800/80 bg-[#0c0c10]/90 px-4 backdrop-blur">
       {/* Left: Quick Create */}
       <div className="flex items-center gap-2">
         <button
@@ -57,23 +145,138 @@ export function TopBar({
         </kbd>
       </button>
 
-      {/* Right: Security Posture + Controls */}
+      {/* Right: Interactive Protection Checklist + Controls */}
       <div className="flex shrink-0 items-center gap-1.5">
-        <div
-          className={`hidden items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium md:inline-flex ${
-            isHealthy
-              ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
-              : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
-          }`}
-        >
-          {isHealthy ? (
-            <ShieldCheck className="size-3.5" />
-          ) : (
-            <ShieldAlert className="size-3.5" />
+        <div ref={popoverRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setShowSecurityPopover((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+              isHealthy
+                ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                : 'border-amber-500/35 bg-amber-500/12 text-amber-300 hover:bg-amber-500/20'
+            }`}
+          >
+            {isHealthy ? (
+              <ShieldCheck className="size-3.5" />
+            ) : (
+              <ShieldAlert className="size-3.5" />
+            )}
+            <span className="tabular-nums">
+              {isHealthy
+                ? t('security.scoreBadge', { score })
+                : t('security.scoreBadgePending', { score, count: pendingCount })}
+            </span>
+            <ChevronDown
+              className={`size-3.5 opacity-75 transition-transform ${
+                showSecurityPopover ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {showSecurityPopover && (
+            <div className="absolute right-0 mt-2 w-96 max-w-[calc(100vw-2rem)] rounded-2xl border border-zinc-700/90 bg-[#121218] p-4 shadow-2xl">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-bold text-zinc-100">
+                  {t('security.popoverTitle', {
+                    done: completedCount,
+                    total: totalChecks
+                  })}
+                </span>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-bold tabular-nums ${
+                    isHealthy
+                      ? 'bg-emerald-500/15 text-emerald-300'
+                      : 'bg-amber-500/15 text-amber-300'
+                  }`}
+                >
+                  {score}%
+                </span>
+              </div>
+
+              <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-zinc-800">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    isHealthy ? 'bg-emerald-400' : 'bg-amber-400'
+                  }`}
+                  style={{ width: `${score}%` }}
+                />
+              </div>
+
+              <p className="mt-2 text-xs text-zinc-400">
+                {isHealthy ? secMsg.popoverSubHealthy : secMsg.popoverSubPending}
+              </p>
+
+              <div className="mt-3 space-y-2">
+                {sortedChecks.map((item) => {
+                  const copy = renderCheckCopy(item);
+                  return (
+                    <div
+                      key={item.id}
+                      className={`rounded-xl border p-3 ${
+                        item.ok
+                          ? 'border-zinc-800/80 bg-[#0c0c10]/80'
+                          : 'border-amber-500/35 bg-amber-500/10'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2">
+                          {item.ok ? (
+                            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-400" />
+                          ) : (
+                            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-400" />
+                          )}
+                          <div>
+                            <div
+                              className={`text-xs font-semibold ${
+                                item.ok ? 'text-zinc-300' : 'text-amber-200'
+                              }`}
+                            >
+                              {copy.title}
+                            </div>
+                            {copy.desc && (
+                              <p className="mt-1 text-xs leading-relaxed text-zinc-300">
+                                {copy.desc}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <span
+                          className={`shrink-0 font-mono text-xs font-semibold tabular-nums ${
+                            item.ok ? 'text-emerald-400' : 'text-amber-300'
+                          }`}
+                        >
+                          {item.ok ? `${item.weight}%` : `+${item.weight}%`}
+                        </span>
+                      </div>
+
+                      {!item.ok && copy.actionLabel && (
+                        <div className="mt-2.5 flex flex-wrap items-center gap-2 pl-6">
+                          <button
+                            type="button"
+                            onClick={copy.onAction}
+                            className="inline-flex items-center rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-zinc-950 hover:bg-amber-400 transition-colors cursor-pointer"
+                          >
+                            {copy.actionLabel}
+                          </button>
+                          {copy.secondaryLabel && (
+                            <button
+                              type="button"
+                              onClick={copy.onSecondary}
+                              className="inline-flex items-center rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition-colors cursor-pointer"
+                            >
+                              {copy.secondaryLabel}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           )}
-          <span className="tabular-nums">
-            {t('security.scoreBadge', { score: security?.score ?? 100 })}
-          </span>
         </div>
 
         {vaultStatus?.unlocked && (
