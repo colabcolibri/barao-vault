@@ -58,6 +58,7 @@ const ENV_BADGES = {
 };
 
 export function InfraMasterDetail({
+  stationMode = 'systems',
   snapshot,
   vaultItems,
   selectedProject,
@@ -83,7 +84,14 @@ export function InfraMasterDetail({
 }) {
   const [search, setSearch] = useState('');
   const [kindFilter, setKindFilter] = useState('all');
+  const [billingFilter, setBillingFilter] = useState('all'); // 'all' | 'paid' | 'access'
   const [revealedSecrets, setRevealedSecrets] = useState({});
+
+  useEffect(() => {
+    setSearch('');
+    setKindFilter('all');
+    setBillingFilter('all');
+  }, [stationMode]);
 
   const assets = snapshot.assets || [];
   const pings = snapshot.pings || {};
@@ -92,20 +100,56 @@ export function InfraMasterDetail({
   const vault = snapshot.vault || {};
   const ins = messages.inspector;
 
+  const stationAssets = useMemo(() => {
+    if (stationMode === 'vps') return assets.filter((a) => a.kind === 'vps');
+    if (stationMode === 'domains') return assets.filter((a) => a.kind === 'domain');
+    if (stationMode === 'systems') {
+      return assets.filter((a) => a.kind !== 'vps' && a.kind !== 'domain');
+    }
+    return assets;
+  }, [assets, stationMode]);
+
+  const isPaidItem = (item) =>
+    Number(item.costAmount) > 0 ||
+    item.billingCycle === 'monthly' ||
+    item.billingCycle === 'yearly';
+
   const unimportedCount = useMemo(
     () => (ssh.configHosts || []).filter((h) => !h.alreadyImported).length,
     [ssh.configHosts]
   );
 
-  const filtered = useMemo(
+  const preBillingFiltered = useMemo(
     () =>
-      filterAssets(assets, {
+      filterAssets(stationAssets, {
         search,
-        kind: kindFilter,
+        kind: stationMode === 'systems' ? kindFilter : 'all',
         project: selectedProject
       }),
-    [assets, search, kindFilter, selectedProject]
+    [stationAssets, search, kindFilter, selectedProject, stationMode]
   );
+
+  const paidCount = useMemo(
+    () => preBillingFiltered.filter(isPaidItem).length,
+    [preBillingFiltered]
+  );
+  const accessOnlyCount = preBillingFiltered.length - paidCount;
+
+  const filtered = useMemo(() => {
+    if (billingFilter === 'paid') return preBillingFiltered.filter(isPaidItem);
+    if (billingFilter === 'access') return preBillingFiltered.filter((a) => !isPaidItem(a));
+    return preBillingFiltered;
+  }, [preBillingFiltered, billingFilter]);
+
+  const groupedByProject = useMemo(() => {
+    const map = new Map();
+    for (const item of filtered) {
+      const grp = String(item.group || '').trim() || messages.infra.untitledGroup;
+      if (!map.has(grp)) map.set(grp, []);
+      map.get(grp).push(item);
+    }
+    return Array.from(map.entries());
+  }, [filtered, messages.infra.untitledGroup]);
 
   useEffect(() => {
     if (filtered.length === 0) return;
@@ -239,7 +283,13 @@ export function InfraMasterDetail({
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={messages.infra.searchPlaceholder}
+              placeholder={
+                stationMode === 'vps'
+                  ? messages.infra.searchVpsPlaceholder
+                  : stationMode === 'domains'
+                  ? messages.infra.searchDomainsPlaceholder
+                  : messages.infra.searchSystemsPlaceholder
+              }
               className="w-full rounded-xl border border-zinc-800 bg-[#14141c] py-2 pl-8 pr-7 text-xs text-zinc-100 placeholder:text-zinc-500 outline-none focus:border-amber-500/50"
             />
             {search && (
@@ -253,20 +303,55 @@ export function InfraMasterDetail({
             )}
           </div>
 
-          <div className="flex items-center justify-between gap-1.5">
-            <select
-              value={kindFilter}
-              onChange={(e) => setKindFilter(e.target.value)}
-              className="min-w-0 flex-1 rounded-lg border border-zinc-800 bg-[#14141c] px-2.5 py-1.5 text-xs text-zinc-300 outline-none cursor-pointer"
-            >
-              {Object.entries(messages.kinds).map(([k, label]) => (
-                <option key={k} value={k} className="bg-zinc-900">
-                  {label}
-                </option>
+          {/* Paid vs Access-Only Segmented Filter (Systems & Domains) */}
+          {stationMode !== 'vps' && (
+            <div className="grid grid-cols-3 gap-1 rounded-xl border border-zinc-800/90 bg-[#121218] p-1 text-xs">
+              {[
+                { id: 'all', label: t('infra.tabAll', { count: preBillingFiltered.length }) },
+                { id: 'paid', label: t('infra.tabPaid', { count: paidCount }) },
+                { id: 'access', label: t('infra.tabAccessOnly', { count: accessOnlyCount }) }
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setBillingFilter(tab.id)}
+                  className={`truncate rounded-lg px-2 py-1 font-medium transition-colors cursor-pointer ${
+                    billingFilter === tab.id
+                      ? 'bg-amber-500 text-zinc-950 font-semibold'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {tab.label}
+                </button>
               ))}
-            </select>
+            </div>
+          )}
 
-            {assets.some((a) => a.host || a.panelUrl) && (
+          <div className="flex items-center justify-between gap-1.5">
+            {stationMode === 'systems' ? (
+              <select
+                value={kindFilter}
+                onChange={(e) => setKindFilter(e.target.value)}
+                className="min-w-0 flex-1 rounded-lg border border-zinc-800 bg-[#14141c] px-2.5 py-1.5 text-xs text-zinc-300 outline-none cursor-pointer"
+              >
+                {Object.entries(messages.kinds)
+                  .filter(([k]) => k !== 'vps' && k !== 'domain')
+                  .map(([k, label]) => (
+                    <option key={k} value={k} className="bg-zinc-900">
+                      {label}
+                    </option>
+                  ))}
+              </select>
+            ) : (
+              <span className="text-xs font-medium text-zinc-400">
+                {filtered.length}{' '}
+                {stationMode === 'vps'
+                  ? messages.nav.vps.toLowerCase()
+                  : messages.nav.domains.toLowerCase()}
+              </span>
+            )}
+
+            {stationAssets.some((a) => a.host || a.panelUrl) && (
               <button
                 type="button"
                 disabled={probingAll}
@@ -278,7 +363,7 @@ export function InfraMasterDetail({
               </button>
             )}
 
-            {unimportedCount > 0 && (
+            {stationMode === 'vps' && unimportedCount > 0 && (
               <button
                 type="button"
                 onClick={() => onImportSsh(null)}
@@ -292,101 +377,131 @@ export function InfraMasterDetail({
           </div>
         </div>
 
-        {/* Master Rows */}
-        <div className="flex-1 space-y-1.5 overflow-y-auto p-2.5">
+        {/* Master Rows Grouped Cleanly by Project */}
+        <div className="flex-1 space-y-4 overflow-y-auto p-2.5">
           {filtered.length === 0 ? (
             <div className="space-y-3 rounded-xl border border-dashed border-zinc-800/80 p-6 text-center">
               <p className="text-xs text-zinc-400">
-                {assets.length === 0 ? messages.infra.emptyAll : messages.infra.emptyFiltered}
+                {stationAssets.length === 0
+                  ? messages.infra.emptyAll
+                  : messages.infra.emptyFiltered}
               </p>
-              {assets.length === 0 && (
-                <div className="flex flex-col gap-2">
-                  {unimportedCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => onImportSsh(null)}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-3 py-2 text-xs font-bold text-zinc-950 hover:bg-amber-400 cursor-pointer"
-                    >
-                      <Download className="size-3.5" />
-                      {t('infra.importSsh', { count: unimportedCount })}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={onNewAsset}
-                    className="inline-flex items-center justify-center gap-1 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 cursor-pointer"
-                  >
-                    <Plus className="size-3.5" /> {messages.infra.newAsset}
-                  </button>
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={onNewAsset}
+                className="inline-flex items-center justify-center gap-1 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+              >
+                <Plus className="size-3.5" /> {messages.infra.newAsset}
+              </button>
             </div>
           ) : (
-            filtered.map((item) => {
-              const Icon = KIND_ICONS[item.kind] || Boxes;
-              const isSelected = activeAsset?.id === item.id;
-              const ping = pings[item.id];
-              const monthlyBrl = computeAssetMonthlyBrl(item, settings);
-
-              return (
-                <div
-                  key={item.id}
-                  onClick={() => onSelectAssetId(item.id)}
-                  className={`rounded-xl border p-3 transition-all cursor-pointer ${
-                    isSelected
-                      ? 'border-amber-500/45 bg-amber-500/10 shadow-xs'
-                      : 'border-zinc-800/70 bg-[#121218] hover:border-zinc-700 hover:bg-[#16161e]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <Icon
-                        className={`size-4 shrink-0 ${
-                          isSelected ? 'text-amber-400' : 'text-zinc-500'
-                        }`}
-                      />
-                      <span className="truncate text-sm font-semibold text-zinc-100">
-                        {item.name}
-                      </span>
-                    </div>
-
-                    {ping ? (
-                      <span
-                        className={`shrink-0 font-mono text-xs tabular-nums ${
-                          ping.online ? 'text-emerald-400' : 'text-red-400'
-                        }`}
-                      >
-                        ● {ping.online ? `${ping.latencyMs ?? 1}ms` : 'off'}
-                      </span>
-                    ) : (
-                      <span className="rounded bg-zinc-900 px-1.5 py-0.5 text-xs uppercase text-zinc-400">
-                        {item.environment}
-                      </span>
-                    )}
-                  </div>
-
-                  {item.host && (
-                    <div className="mt-1 truncate font-mono text-xs text-zinc-400">
-                      {item.sshUser ? `${item.sshUser}@` : ''}
-                      {item.host}
-                      {item.sshPort && item.sshPort !== 22 ? `:${item.sshPort}` : ''}
-                    </div>
-                  )}
-
-                  <div className="mt-1.5 flex items-center justify-between text-xs text-zinc-500">
-                    <span className="truncate">
-                      {[item.provider, item.group].filter(Boolean).join(' • ') ||
-                        messages.kinds[item.kind]}
-                    </span>
-                    {monthlyBrl > 0 && (
-                      <span className="shrink-0 font-mono text-zinc-300 tabular-nums">
-                        {formatCurrency(monthlyBrl, 'BRL', locale)}
-                      </span>
-                    )}
-                  </div>
+            groupedByProject.map(([projectTitle, items]) => (
+              <div key={projectTitle} className="space-y-1.5">
+                <div className="sticky top-0 z-10 flex items-center justify-between rounded-lg bg-[#0d0d12]/95 px-2 py-1 text-xs font-bold uppercase tracking-wider text-amber-400/90 backdrop-blur">
+                  <span>{projectTitle}</span>
+                  <span className="font-mono text-zinc-500">{items.length}</span>
                 </div>
-              );
-            })
+
+                {items.map((item) => {
+                  const Icon = KIND_ICONS[item.kind] || Boxes;
+                  const isSelected = activeAsset?.id === item.id;
+                  const ping = pings[item.id];
+                  const hasAmount = Number(item.costAmount) > 0;
+
+                  let billingPill = (
+                    <span className="shrink-0 rounded-md border border-zinc-800 bg-zinc-900/90 px-2 py-0.5 text-xs text-zinc-400">
+                      {messages.infra.badgeAccessOnly}
+                    </span>
+                  );
+
+                  if (hasAmount && item.billingCycle === 'monthly') {
+                    billingPill = (
+                      <span className="shrink-0 rounded-md border border-amber-500/35 bg-amber-500/12 px-2 py-0.5 font-mono text-xs font-semibold text-amber-300 tabular-nums">
+                        {formatCurrency(item.costAmount, item.costCurrency, locale)}
+                        {messages.infra.perMonthShort}
+                      </span>
+                    );
+                  } else if (hasAmount && item.billingCycle === 'yearly') {
+                    billingPill = (
+                      <span className="shrink-0 rounded-md border border-sky-500/35 bg-sky-500/12 px-2 py-0.5 font-mono text-xs font-semibold text-sky-300 tabular-nums">
+                        {formatCurrency(item.costAmount, item.costCurrency, locale)}
+                        {messages.infra.perYearShort}
+                      </span>
+                    );
+                  } else if (hasAmount && item.billingCycle === 'one_time') {
+                    billingPill = (
+                      <span className="shrink-0 rounded-md border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-xs text-violet-300 tabular-nums">
+                        {t('infra.badgeOneTime', {
+                          val: formatCurrency(item.costAmount, item.costCurrency, locale)
+                        })}
+                      </span>
+                    );
+                  } else if (!hasAmount && item.billingCycle === 'monthly') {
+                    billingPill = (
+                      <span className="shrink-0 rounded-md border border-dashed border-amber-500/35 bg-amber-500/8 px-2 py-0.5 text-xs text-amber-300/90">
+                        {messages.infra.badgeMonthlyNoVal}
+                      </span>
+                    );
+                  } else if (!hasAmount && item.billingCycle === 'yearly' && item.kind !== 'domain') {
+                    billingPill = (
+                      <span className="shrink-0 rounded-md border border-dashed border-sky-500/35 bg-sky-500/8 px-2 py-0.5 text-xs text-sky-300/90">
+                        {messages.infra.badgeYearlyNoVal}
+                      </span>
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={item.id}
+                      onClick={() => onSelectAssetId(item.id)}
+                      className={`rounded-xl border p-3 transition-all cursor-pointer ${
+                        isSelected
+                          ? 'border-amber-500/45 bg-amber-500/10 shadow-xs'
+                          : 'border-zinc-800/70 bg-[#121218] hover:border-zinc-700 hover:bg-[#16161e]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <Icon
+                            className={`size-4 shrink-0 ${
+                              isSelected ? 'text-amber-400' : 'text-zinc-500'
+                            }`}
+                          />
+                          <span className="truncate text-sm font-semibold text-zinc-100">
+                            {item.name}
+                          </span>
+                        </div>
+
+                        {ping && (
+                          <span
+                            className={`shrink-0 font-mono text-xs tabular-nums ${
+                              ping.online ? 'text-emerald-400' : 'text-red-400'
+                            }`}
+                          >
+                            ● {ping.online ? `${ping.latencyMs ?? 1}ms` : 'off'}
+                          </span>
+                        )}
+                      </div>
+
+                      {item.host && (
+                        <div className="mt-1 truncate font-mono text-xs text-zinc-400">
+                          {item.sshUser ? `${item.sshUser}@` : ''}
+                          {item.host}
+                          {item.sshPort && item.sshPort !== 22 ? `:${item.sshPort}` : ''}
+                        </div>
+                      )}
+
+                      <div className="mt-2 flex items-center justify-between gap-2 text-xs text-zinc-400">
+                        <span className="truncate">
+                          {item.provider || messages.kinds[item.kind]}
+                        </span>
+                        {billingPill}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ))
           )}
         </div>
       </section>

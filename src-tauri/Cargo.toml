@@ -1,6 +1,6 @@
 [package]
 name = "barao-vault"
-version = "0.4.1"
+version = "0.5.0"
 description = "Barão Vault — Cofre local de senhas de sistemas, servidores VPS, chaves SSH, custos e MCP"
 authors = ["colabcolibri"]
 edition = "2021"

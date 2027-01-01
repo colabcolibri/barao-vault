@@ -2,6 +2,8 @@ import React from 'react';
 import {
   LayoutGrid,
   Server,
+  Globe,
+  Boxes,
   ShieldCheck,
   KeyRound,
   Coins,
@@ -16,7 +18,9 @@ export function Sidebar({
   appVersion,
   view,
   onViewChange,
-  assetsCount,
+  vpsCount,
+  domainsCount,
+  systemsCount,
   tunnelsCount,
   keysCount,
   unimportedSshCount,
@@ -50,10 +54,22 @@ export function Sidebar({
       label: sb.secOps,
       items: [
         {
-          id: 'infra',
+          id: 'vps',
           icon: Server,
-          label: messages.nav.infra,
-          badge: String(assetsCount)
+          label: messages.nav.vps,
+          badge: String(vpsCount || 0)
+        },
+        {
+          id: 'domains',
+          icon: Globe,
+          label: messages.nav.domains,
+          badge: String(domainsCount || 0)
+        },
+        {
+          id: 'systems',
+          icon: Boxes,
+          label: messages.nav.systems,
+          badge: String(systemsCount || 0)
         },
         {
           id: 'vault',

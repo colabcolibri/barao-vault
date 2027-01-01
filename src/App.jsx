@@ -47,7 +47,7 @@ const EMPTY_ASSET_FORM = {
 export default function App() {
   const { locale, setLocale, t, messages } = useI18n();
   const [view, setView] = useState('overview');
-  const [appVersion, setAppVersion] = useState('0.4.1');
+  const [appVersion, setAppVersion] = useState('0.5.0');
   const [updateInfo, setUpdateInfo] = useState(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [selectedProject, setSelectedProject] = useState('');
@@ -185,22 +185,49 @@ export default function App() {
     [snapshot.assets, vaultItems, snapshot.settings]
   );
 
+  const stationCounts = useMemo(() => {
+    const list = snapshot.assets || [];
+    let vps = 0;
+    let domains = 0;
+    let systems = 0;
+    for (const a of list) {
+      if (a.kind === 'vps') vps += 1;
+      else if (a.kind === 'domain') domains += 1;
+      else systems += 1;
+    }
+    return { vps, domains, systems };
+  }, [snapshot.assets]);
+
+  const stationForKind = (kind) => {
+    if (kind === 'vps') return 'vps';
+    if (kind === 'domain') return 'domains';
+    return 'systems';
+  };
+
   const handleOpenNewAsset = useCallback(() => {
     const defaultKey = snapshot.ssh?.keys?.[0]?.privatePath || '';
     const activeProjName =
       projects.find((p) => p.key === selectedProject)?.name || '';
+    const defaultKind =
+      view === 'domains' ? 'domain' : view === 'systems' || view === 'costs' ? 'saas' : 'vps';
     setAssetForm({
       ...EMPTY_ASSET_FORM,
-      sshKeyPath: defaultKey,
+      kind: defaultKind,
+      billingCycle: defaultKind === 'vps' || defaultKind === 'saas' ? 'monthly' : 'yearly',
+      sshKeyPath: defaultKind === 'vps' ? defaultKey : '',
       group: activeProjName
     });
     setShowAssetModal(true);
-  }, [snapshot.ssh?.keys, projects, selectedProject]);
+  }, [snapshot.ssh?.keys, projects, selectedProject, view]);
 
-  const handleInspectAsset = useCallback((assetId) => {
-    setSelectedAssetId(assetId);
-    setView('infra');
-  }, []);
+  const handleInspectAsset = useCallback(
+    (assetId) => {
+      const target = (snapshot.assets || []).find((a) => a.id === assetId);
+      setSelectedAssetId(assetId);
+      setView(stationForKind(target?.kind));
+    },
+    [snapshot.assets]
+  );
 
   const handleInspectVaultItem = useCallback((vaultId) => {
     setSelectedVaultId(vaultId);
@@ -237,7 +264,9 @@ export default function App() {
       setAssetForm(EMPTY_ASSET_FORM);
       if (saved?.id) {
         setSelectedAssetId(saved.id);
-        setView('infra');
+        if (view !== 'costs') {
+          setView(stationForKind(saved.kind));
+        }
       }
     } catch (err) {
       toast.error(String(err));
@@ -331,7 +360,9 @@ export default function App() {
         appVersion={appVersion}
         view={view}
         onViewChange={setView}
-        assetsCount={snapshot.assets?.length || 0}
+        vpsCount={stationCounts.vps}
+        domainsCount={stationCounts.domains}
+        systemsCount={stationCounts.systems}
         tunnelsCount={snapshot.ssh?.activeConnections?.length || 0}
         keysCount={snapshot.ssh?.keys?.length || 0}
         unimportedSshCount={unimportedSshCount}
@@ -392,8 +423,9 @@ export default function App() {
           />
         )}
 
-        {view === 'infra' && (
+        {(view === 'vps' || view === 'domains' || view === 'systems') && (
           <InfraMasterDetail
+            stationMode={view}
             snapshot={snapshot}
             vaultItems={vaultItems}
             selectedProject={selectedProject}
@@ -462,10 +494,14 @@ export default function App() {
 
         {view === 'costs' && (
           <CostsView
+            assets={snapshot.assets}
             costs={snapshot.costs}
             settings={snapshot.settings}
+            selectedProject={selectedProject}
             locale={locale}
             onSaveSettings={saveSettings}
+            onEditAsset={handleOpenEditAsset}
+            onOpenExternal={openExternal}
             t={t}
             messages={messages}
           />

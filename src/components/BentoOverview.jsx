@@ -34,7 +34,7 @@ export function BentoOverview({
 }) {
   const ov = messages.overview;
   const assets = snapshot.assets || [];
-  const hosts = assets.filter((a) => a.host);
+  const hosts = assets.filter((a) => a.kind === 'vps');
   const pings = snapshot.pings || {};
   const costs = snapshot.costs || {};
   const ssh = snapshot.ssh || {};
@@ -43,8 +43,8 @@ export function BentoOverview({
   const keys = ssh.keys || [];
   const unimported = (ssh.configHosts || []).filter((h) => !h.alreadyImported);
 
-  const probedList = Object.values(pings);
-  const onlineCount = probedList.filter((p) => p.online).length;
+  const hostPings = hosts.map((h) => pings[h.id]).filter(Boolean);
+  const onlineCount = hostPings.filter((p) => p.online).length;
   const nextRenewal = (costs.upcomingRenewals || [])[0] || null;
   const byCurrency = Object.entries(costs.byCurrencyMonthly || {});
 
@@ -161,17 +161,17 @@ export function BentoOverview({
                   <Server className="size-4 text-amber-400" />
                   <h3 className="text-sm font-bold text-zinc-100">{ov.fleetTitle}</h3>
                 </div>
-                {probedList.length > 0 ? (
+                {hostPings.length > 0 ? (
                   <span className="rounded-full bg-emerald-500/12 px-3 py-0.5 text-xs font-medium text-emerald-400 tabular-nums">
                     {t('overview.fleetHealthy', {
                       online: onlineCount,
-                      total: probedList.length
+                      total: hostPings.length
                     })}
                   </span>
                 ) : (
                   <button
                     type="button"
-                    onClick={() => onGoToView('infra')}
+                    onClick={() => onGoToView('vps')}
                     className="text-xs font-medium text-amber-400 hover:underline cursor-pointer"
                   >
                     {ov.viewAll}
@@ -246,11 +246,11 @@ export function BentoOverview({
               )}
             </div>
 
-            {assets.length > 4 && (
+            {hosts.length > 4 && (
               <div className="mt-3 border-t border-zinc-800/70 pt-3 text-right">
                 <button
                   type="button"
-                  onClick={() => onGoToView('infra')}
+                  onClick={() => onGoToView('vps')}
                   className="text-xs font-semibold text-amber-400 hover:text-amber-300 cursor-pointer"
                 >
                   {ov.viewAll}
