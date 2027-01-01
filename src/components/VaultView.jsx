@@ -17,7 +17,8 @@ import {
   LogIn
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getTagPalette, normalizeTags } from '../utils/vaultFilters';
+import { getTagPalette, MASTER_LIST_WIDTH_BOUNDS, normalizeTags } from '../utils/vaultFilters';
+import { PaneResizeHandle, useResizablePane } from './PaneResizeHandle';
 
 const EMPTY_VAULT_FORM = {
   id: '',
@@ -81,6 +82,7 @@ export function VaultView({
   const [revealedRecord, setRevealedRecord] = useState(null);
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState(EMPTY_VAULT_FORM);
+  const listPane = useResizablePane('bv_master_list_width', MASTER_LIST_WIDTH_BOUNDS);
 
   // Open modal automatically when user clicked "+ Link Credential" or "+ Shared Account Login"
   useEffect(() => {
@@ -483,8 +485,12 @@ export function VaultView({
   // 3. Unlocked Master-Detail Vault
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden">
-      {/* Middle Column: Master List */}
-      <section className="flex w-80 shrink-0 flex-col border-r border-zinc-800/80 bg-[#0d0d12] xl:w-96">
+      {/* Middle Column: Master List (Drag-Resizable) */}
+      <section
+        style={{ width: `${listPane.width}px` }}
+        className="relative flex shrink-0 flex-col border-r border-zinc-800/80 bg-[#0d0d12]"
+      >
+        <PaneResizeHandle pane={listPane} title={messages.sidebar?.resizeHint} />
         <div className="space-y-2.5 border-b border-zinc-800/80 p-3">
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-zinc-500" />

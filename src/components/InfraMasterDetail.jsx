@@ -38,10 +38,12 @@ import {
   formatCurrency,
   getTagPalette,
   humanizeKeyName,
+  MASTER_LIST_WIDTH_BOUNDS,
   normalizeOrgName,
   normalizeProviderKey,
   normalizeTags
 } from '../utils/vaultFilters';
+import { PaneResizeHandle, useResizablePane } from './PaneResizeHandle';
 
 const KIND_ICONS = {
   vps: Server,
@@ -91,6 +93,7 @@ export function InfraMasterDetail({
   const [billingFilter, setBillingFilter] = useState('all'); // 'all' | 'paid' | 'access'
   const [groupMode, setGroupMode] = useState('provider'); // 'provider' | 'project'
   const [revealedSecrets, setRevealedSecrets] = useState({});
+  const listPane = useResizablePane('bv_master_list_width', MASTER_LIST_WIDTH_BOUNDS);
 
   useEffect(() => {
     setSearch('');
@@ -326,8 +329,12 @@ export function InfraMasterDetail({
 
   return (
     <div className="flex min-h-0 flex-1 overflow-hidden">
-      {/* COLUMN 2: Master List */}
-      <section className="flex w-84 shrink-0 flex-col border-r border-zinc-800/80 bg-[#0d0d12] xl:w-96">
+      {/* COLUMN 2: Master List (Drag-Resizable) */}
+      <section
+        style={{ width: `${listPane.width}px` }}
+        className="relative flex shrink-0 flex-col border-r border-zinc-800/80 bg-[#0d0d12]"
+      >
+        <PaneResizeHandle pane={listPane} title={messages.sidebar?.resizeHint} />
         <div className="space-y-2.5 border-b border-zinc-800/80 p-3">
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-zinc-500" />

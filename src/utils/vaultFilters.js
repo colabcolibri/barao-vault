@@ -510,3 +510,24 @@ export function pickReleaseDownloadUrl(
     assetName: matched?.name || null
   };
 }
+
+export const SIDEBAR_WIDTH_BOUNDS = {
+  defaultWidth: 304,
+  minWidth: 248,
+  maxWidth: 480
+};
+
+export const MASTER_LIST_WIDTH_BOUNDS = {
+  defaultWidth: 384,
+  minWidth: 300,
+  maxWidth: 580
+};
+
+export function clampPaneWidth(
+  value,
+  { defaultWidth = 304, minWidth = 248, maxWidth = 480 } = {}
+) {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return defaultWidth;
+  return Math.min(maxWidth, Math.max(minWidth, Math.round(num)));
+}

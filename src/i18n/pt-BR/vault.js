@@ -37,7 +37,8 @@ export const vault = {
     vaultFooterUnlocked: 'Cofre aberto para uso',
     vaultFooterLocked: 'Suas senhas estão protegidas',
     vaultFooterUninit: 'Cofre pronto para criar',
-    quickUnlockKeychain: 'Abrir com Keychain do Mac'
+    quickUnlockKeychain: 'Abrir com Keychain do Mac',
+    resizeHint: 'Arraste a borda para mudar a largura • Duplo clique para restaurar'
   },
   security: {
     scoreBadge: 'Proteção {{score}}%',

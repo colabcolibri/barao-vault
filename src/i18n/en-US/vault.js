@@ -37,7 +37,8 @@ export const vault = {
     vaultFooterUnlocked: 'Vault open and ready',
     vaultFooterLocked: 'Your passwords are protected',
     vaultFooterUninit: 'Vault ready to set up',
-    quickUnlockKeychain: 'Open with Mac Keychain'
+    quickUnlockKeychain: 'Open with Mac Keychain',
+    resizeHint: 'Drag edge to resize column • Double-click to reset width'
   },
   security: {
     scoreBadge: 'Protection {{score}}%',

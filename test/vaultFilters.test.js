@@ -13,7 +13,10 @@ import {
   getOrganizationSummaries,
   humanizeKeyName,
   compareSemver,
-  pickReleaseDownloadUrl
+  pickReleaseDownloadUrl,
+  clampPaneWidth,
+  SIDEBAR_WIDTH_BOUNDS,
+  MASTER_LIST_WIDTH_BOUNDS
 } from '../src/utils/vaultFilters.js';
 import { vault as ptBR } from '../src/i18n/pt-BR/vault.js';
 import { vault as enUS } from '../src/i18n/en-US/vault.js';
@@ -234,4 +237,14 @@ test('findCredentialsForAsset shares 1 provider login across all assets of the s
   const orgs = getOrganizationSummaries([colibriVps1, phomentaVps], vaultItems);
   assert.equal(orgs.find((o) => o.key === 'colibri')?.assetsCount, 1);
   assert.equal(orgs.find((o) => o.key === 'phomenta')?.assetsCount, 1);
+});
+
+test('clampPaneWidth enforces wider readable defaults and min/max bounds for resizable columns', () => {
+  assert.equal(SIDEBAR_WIDTH_BOUNDS.defaultWidth, 304);
+  assert.equal(clampPaneWidth(undefined, SIDEBAR_WIDTH_BOUNDS), 304);
+  assert.equal(clampPaneWidth(NaN, SIDEBAR_WIDTH_BOUNDS), 304);
+  assert.equal(clampPaneWidth(120, SIDEBAR_WIDTH_BOUNDS), 248);
+  assert.equal(clampPaneWidth(340, SIDEBAR_WIDTH_BOUNDS), 340);
+  assert.equal(clampPaneWidth(900, SIDEBAR_WIDTH_BOUNDS), 480);
+  assert.equal(clampPaneWidth(null, MASTER_LIST_WIDTH_BOUNDS), 384);
 });

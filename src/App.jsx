@@ -51,7 +51,7 @@ const EMPTY_ASSET_FORM = {
 export default function App() {
   const { locale, setLocale, t, messages } = useI18n();
   const [view, setView] = useState('overview');
-  const [appVersion, setAppVersion] = useState('0.6.0');
+  const [appVersion, setAppVersion] = useState('0.6.1');
   const [updateInfo, setUpdateInfo] = useState(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [selectedOrg, setSelectedOrg] = useState('');

@@ -13,7 +13,8 @@ import {
   Building2,
   FolderGit2
 } from 'lucide-react';
-import { formatCurrency } from '../utils/vaultFilters';
+import { formatCurrency, SIDEBAR_WIDTH_BOUNDS } from '../utils/vaultFilters';
+import { PaneResizeHandle, useResizablePane } from './PaneResizeHandle';
 
 export function Sidebar({
   appVersion,
@@ -42,6 +43,7 @@ export function Sidebar({
 }) {
   const sb = messages.sidebar;
   const sshAttention = looseKeysCount > 0 || unimportedSshCount > 0;
+  const sidebarPane = useResizablePane('bv_sidebar_width', SIDEBAR_WIDTH_BOUNDS);
 
   const sections = [
     {
@@ -112,10 +114,13 @@ export function Sidebar({
   ];
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col justify-between border-r border-zinc-800/80 bg-[#0d0d11] select-none">
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3.5">
+    <aside
+      style={{ width: `${sidebarPane.width}px` }}
+      className="relative flex shrink-0 flex-col justify-between border-r border-zinc-800/80 bg-[#0d0d11] select-none"
+    >
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4">
         {/* Brand Header */}
-        <div className="mb-3.5 flex items-center gap-3 px-1 pt-0.5">
+        <div className="mb-4 flex items-center gap-3 px-1 pt-0.5">
           <div className="relative shrink-0">
             <img
               src="/barao-vault-logo.png"
@@ -128,33 +133,34 @@ export function Sidebar({
               }`}
             />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <h1 className="truncate text-sm font-bold tracking-tight text-zinc-100">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-baseline gap-1.5">
+              <h1 className="text-sm font-bold tracking-tight text-zinc-100">
                 {messages.brand.title}
               </h1>
               <span className="font-mono text-xs text-zinc-500">v{appVersion}</span>
             </div>
-            <p className="truncate text-xs text-amber-400/90">
+            <p className="text-xs leading-snug text-amber-400/90">
               {vaultStatus?.unlocked ? messages.brand.vaultUnlocked : messages.brand.vaultLocked}
             </p>
           </div>
         </div>
 
         {/* TOP-LEVEL ORGANIZATION SWITCHER (Colibri / Phomenta / Pessoal) */}
-        <div className="mb-4 rounded-xl border border-zinc-800/90 bg-[#13131a] p-2">
-          <div className="mb-1.5 flex items-center gap-1.5 px-1 text-xs font-semibold text-zinc-400">
-            <Building2 className="size-3.5 text-amber-400" />
+        <div className="mb-4 rounded-xl border border-zinc-800/90 bg-[#13131a] p-2.5">
+          <div className="mb-2 flex items-center gap-1.5 px-1 text-xs font-semibold text-zinc-400">
+            <Building2 className="size-3.5 shrink-0 text-amber-400" />
             <span>{sb.orgLabel}</span>
           </div>
-          <div className="grid grid-cols-2 gap-1">
+          <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
+              title={sb.allOrgs}
               onClick={() => onSelectOrg('')}
-              className={`truncate rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              className={`rounded-lg px-2.5 py-1.5 text-center text-xs font-semibold transition-colors cursor-pointer ${
                 !selectedOrg
                   ? 'bg-amber-500 text-zinc-950 shadow-xs'
-                  : 'bg-[#0c0c10] text-zinc-400 hover:text-zinc-100'
+                  : 'bg-[#0c0c10] text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100'
               }`}
             >
               {sb.allOrgs}
@@ -165,16 +171,17 @@ export function Sidebar({
                 <button
                   key={org.key}
                   type="button"
+                  title={`${org.name} (${org.assetsCount})`}
                   onClick={() => onSelectOrg(active ? '' : org.key)}
-                  className={`flex items-center justify-between gap-1 truncate rounded-lg px-2 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`flex items-center justify-between gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                     active
                       ? 'bg-amber-500 text-zinc-950 shadow-xs'
                       : 'bg-[#0c0c10] text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100'
                   }`}
                 >
-                  <span className="truncate">{org.name}</span>
+                  <span className="min-w-0 truncate text-left">{org.name}</span>
                   <span
-                    className={`font-mono text-xs tabular-nums ${
+                    className={`shrink-0 font-mono text-xs tabular-nums ${
                       active ? 'text-zinc-900' : 'text-zinc-500'
                     }`}
                   >
@@ -201,20 +208,21 @@ export function Sidebar({
                     <button
                       key={item.id}
                       type="button"
+                      title={item.label}
                       onClick={() => onViewChange(item.id)}
-                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-xs font-medium transition-all cursor-pointer ${
+                      className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition-all cursor-pointer ${
                         active
                           ? 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30 shadow-xs'
-                          : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-100'
+                          : 'text-zinc-300/90 hover:bg-zinc-800/55 hover:text-zinc-100'
                       }`}
                     >
-                      <span className="flex min-w-0 items-center gap-2.5 truncate">
+                      <span className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
                         <Icon
                           className={`size-4 shrink-0 ${
                             active ? 'text-amber-400' : 'text-zinc-500'
                           }`}
                         />
-                        <span className="truncate">{item.label}</span>
+                        <span className="line-clamp-2 leading-snug">{item.label}</span>
                       </span>
 
                       {item.dot && (
@@ -229,7 +237,7 @@ export function Sidebar({
 
                       {item.badge && (
                         <span
-                          className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-xs tabular-nums ${
+                          className={`shrink-0 rounded-md px-2 py-0.5 font-mono text-xs tabular-nums ${
                             item.badgeHighlight === 'sky'
                               ? 'bg-sky-500/15 text-sky-300'
                               : item.badgeHighlight === 'emerald'
@@ -237,7 +245,7 @@ export function Sidebar({
                               : item.badgeHighlight === 'amber'
                               ? 'bg-amber-500/20 text-amber-300'
                               : item.badgeHighlight === 'gold'
-                              ? 'text-amber-300/90'
+                              ? 'bg-amber-500/10 text-amber-300'
                               : 'bg-zinc-900 text-zinc-400'
                           }`}
                         >
@@ -261,20 +269,21 @@ export function Sidebar({
                 <button
                   type="button"
                   onClick={() => onSelectProject('')}
-                  className={`flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-xs transition-colors cursor-pointer ${
+                  className={`flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs transition-colors cursor-pointer ${
                     !selectedProject
                       ? 'bg-zinc-800/80 font-medium text-zinc-100'
                       : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
                   }`}
                 >
-                  <span className="truncate">{sb.allProjects}</span>
+                  <span className="leading-snug">{sb.allProjects}</span>
                 </button>
-                {projects.slice(0, 6).map((p) => {
+                {projects.slice(0, 12).map((p) => {
                   const isProj = selectedProject === p.key;
                   return (
                     <button
                       key={p.key}
                       type="button"
+                      title={p.name}
                       onClick={() => {
                         onSelectProject(isProj ? '' : p.key);
                         if (
@@ -287,17 +296,17 @@ export function Sidebar({
                           onViewChange('systems');
                         }
                       }}
-                      className={`flex w-full items-center justify-between gap-1.5 rounded-lg px-3 py-1.5 text-xs transition-colors cursor-pointer ${
+                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-xs transition-colors cursor-pointer ${
                         isProj
                           ? 'bg-amber-500/15 font-medium text-amber-300'
                           : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
                       }`}
                     >
-                      <span className="flex min-w-0 items-center gap-2 truncate">
+                      <span className="flex min-w-0 flex-1 items-center gap-2 text-left">
                         <FolderGit2 className="size-3.5 shrink-0 text-zinc-500" />
-                        <span className="truncate">{p.name}</span>
+                        <span className="line-clamp-2 leading-snug">{p.name}</span>
                       </span>
-                      <span className="font-mono text-xs text-zinc-500 tabular-nums">
+                      <span className="shrink-0 font-mono text-xs text-zinc-500 tabular-nums">
                         {p.assetsCount + p.vaultCount}
                       </span>
                     </button>
@@ -313,7 +322,7 @@ export function Sidebar({
       <div className="border-t border-zinc-800/80 p-3.5">
         <div className="rounded-xl border border-zinc-800/90 bg-[#121218] p-3 text-xs">
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-zinc-300">
+            <span className="leading-snug text-zinc-300">
               {!vaultStatus?.initialized
                 ? sb.vaultFooterUninit
                 : vaultStatus.unlocked
@@ -338,12 +347,15 @@ export function Sidebar({
               onClick={onUnlockKeychain}
               className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-lg bg-amber-500 py-2 text-xs font-semibold text-zinc-950 hover:bg-amber-400 transition-colors cursor-pointer"
             >
-              <KeyRound className="size-3.5" />
-              {sb.quickUnlockKeychain}
+              <KeyRound className="size-3.5 shrink-0" />
+              <span>{sb.quickUnlockKeychain}</span>
             </button>
           )}
         </div>
       </div>
+
+      {/* Drag-Resizable Edge Handle (Double-click resets to 304px) */}
+      <PaneResizeHandle pane={sidebarPane} title={sb.resizeHint} />
     </aside>
   );
 }
