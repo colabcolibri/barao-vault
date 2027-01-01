@@ -11,6 +11,8 @@ import {
   findLinkedSshKey,
   findCredentialsForAsset,
   getOrganizationSummaries,
+  getProviderSummaries,
+  cleanRedundantGroup,
   humanizeKeyName,
   compareSemver,
   pickReleaseDownloadUrl,
@@ -112,11 +114,15 @@ test('computeSecurityPosture, getProjectSummaries and findLinkedSshKey link cont
   assert.equal(fullPosture.pendingCount, 0);
 
   const projects = getProjectSummaries(
-    [{ name: 'VPS', group: 'Colibri', costAmount: 10, costCurrency: 'EUR', billingCycle: 'monthly' }],
-    [{ title: 'DB', group: 'Colibri' }],
+    [
+      { name: 'VPS', organization: 'Colibri', group: 'Empatika', costAmount: 10, costCurrency: 'EUR', billingCycle: 'monthly' },
+      { name: 'Miro', organization: 'Colibri', group: 'Colibri', costAmount: 20, costCurrency: 'USD', billingCycle: 'monthly' }
+    ],
+    [{ title: 'DB', organization: 'Colibri', group: 'Empatika' }],
     { eurToBrl: 6 }
   );
   assert.equal(projects.length, 1);
+  assert.equal(projects[0].name, 'Empatika');
   assert.equal(projects[0].monthlyBrl, 60);
 
   const key = findLinkedSshKey(
@@ -247,4 +253,27 @@ test('clampPaneWidth enforces wider readable defaults and min/max bounds for res
   assert.equal(clampPaneWidth(340, SIDEBAR_WIDTH_BOUNDS), 340);
   assert.equal(clampPaneWidth(900, SIDEBAR_WIDTH_BOUNDS), 480);
   assert.equal(clampPaneWidth(null, MASTER_LIST_WIDTH_BOUNDS), 384);
+});
+
+test('cleanRedundantGroup strips repeated organization or vendor names and supports custom organizations', () => {
+  assert.equal(cleanRedundantGroup('Colibri', 'Colibri', 'Hostinger'), '');
+  assert.equal(cleanRedundantGroup('Hostinger', 'Colibri', 'Hostinger'), '');
+  assert.equal(cleanRedundantGroup('Pessoal', 'Colibri', 'Google'), '');
+  assert.equal(cleanRedundantGroup('IA & Dev Colibri', 'Colibri', 'OpenAI'), 'IA & Dev');
+  assert.equal(cleanRedundantGroup('Empatika', 'Colibri', 'Stripe'), 'Empatika');
+
+  const customOrgs = getOrganizationSummaries(
+    [{ name: 'VPS', organization: 'Consultoria', provider: 'Hetzner' }],
+    [],
+    { organizations: ['Colibri', 'Phomenta', 'Pessoal', 'Consultoria'] }
+  );
+  assert.equal(customOrgs.length, 4);
+  assert.equal(customOrgs.find((o) => o.key === 'consultoria')?.assetsCount, 1);
+
+  const provs = getProviderSummaries(
+    [{ name: 'VPS', organization: 'Colibri', provider: 'Hostinger' }],
+    [],
+    { providers: ['Cloudflare'] }
+  );
+  assert.equal(provs.length, 2);
 });

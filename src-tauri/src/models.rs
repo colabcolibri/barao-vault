@@ -41,6 +41,49 @@ pub fn normalize_tags(raw: Vec<String>) -> Vec<String> {
     out
 }
 
+pub fn dedup_names(raw: Vec<String>) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for item in raw {
+        let cleaned = item.trim();
+        if cleaned.is_empty() {
+            continue;
+        }
+        let lower = cleaned.to_lowercase();
+        if seen.insert(lower) {
+            out.push(cleaned.to_string());
+        }
+    }
+    out
+}
+
+pub fn clean_redundant_group(group: &str, organization: &str, provider: &str) -> String {
+    let g = group.trim();
+    if g.is_empty() {
+        return String::new();
+    }
+    let org = organization.trim();
+    let prov = provider.trim();
+    if (!org.is_empty() && g.eq_ignore_ascii_case(org))
+        || (!prov.is_empty() && g.eq_ignore_ascii_case(prov))
+        || g.eq_ignore_ascii_case("Colibri")
+        || g.eq_ignore_ascii_case("Phomenta")
+        || g.eq_ignore_ascii_case("Pessoal")
+    {
+        return String::new();
+    }
+    if !org.is_empty() && g.len() > org.len() + 1 {
+        let suffix = format!(" {}", org.to_lowercase());
+        if g.to_lowercase().ends_with(&suffix) {
+            let stripped = g[..g.len() - suffix.len()].trim();
+            if !stripped.is_empty() {
+                return stripped.to_string();
+            }
+        }
+    }
+    g.to_string()
+}
+
 pub fn slugify_id(raw: &str, fallback_prefix: &str) -> String {
     let slug: String = raw
         .trim()
@@ -71,6 +114,10 @@ pub struct AppSettings {
     pub preferred_terminal: String,
     #[serde(default = "default_renewal_alert_days")]
     pub renewal_alert_days: i64,
+    #[serde(default = "default_organizations")]
+    pub organizations: Vec<String>,
+    #[serde(default)]
+    pub providers: Vec<String>,
 }
 
 fn default_usd_to_brl() -> f64 {
@@ -85,6 +132,13 @@ fn default_preferred_terminal() -> String {
 fn default_renewal_alert_days() -> i64 {
     30
 }
+pub fn default_organizations() -> Vec<String> {
+    vec![
+        "Colibri".to_string(),
+        "Phomenta".to_string(),
+        "Pessoal".to_string(),
+    ]
+}
 
 impl Default for AppSettings {
     fn default() -> Self {
@@ -93,6 +147,8 @@ impl Default for AppSettings {
             eur_to_brl: default_eur_to_brl(),
             preferred_terminal: default_preferred_terminal(),
             renewal_alert_days: default_renewal_alert_days(),
+            organizations: default_organizations(),
+            providers: Vec::new(),
         }
     }
 }

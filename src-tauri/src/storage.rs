@@ -91,8 +91,45 @@ pub fn load_inventory() -> InventoryData {
     let path = inventory_file_path();
     if let Ok(raw) = fs::read_to_string(&path) {
         if let Ok(mut parsed) = serde_json::from_str::<InventoryData>(&raw) {
+            let mut dirty = false;
+            if parsed.settings.organizations.is_empty() {
+                parsed.settings.organizations = crate::models::default_organizations();
+                dirty = true;
+            } else {
+                let deduped = crate::models::dedup_names(parsed.settings.organizations.clone());
+                if deduped != parsed.settings.organizations {
+                    parsed.settings.organizations = deduped;
+                    dirty = true;
+                }
+            }
+            parsed.settings.providers =
+                crate::models::dedup_names(std::mem::take(&mut parsed.settings.providers));
+
             for asset in &mut parsed.assets {
                 asset.tags = crate::models::normalize_tags(std::mem::take(&mut asset.tags));
+                let org_trimmed = asset.organization.trim();
+                if !org_trimmed.is_empty()
+                    && !parsed
+                        .settings
+                        .organizations
+                        .iter()
+                        .any(|o| o.eq_ignore_ascii_case(org_trimmed))
+                {
+                    parsed.settings.organizations.push(org_trimmed.to_string());
+                    dirty = true;
+                }
+                let cleaned_grp = crate::models::clean_redundant_group(
+                    &asset.group,
+                    &asset.organization,
+                    &asset.provider,
+                );
+                if cleaned_grp != asset.group {
+                    asset.group = cleaned_grp;
+                    dirty = true;
+                }
+            }
+            if dirty {
+                let _ = save_inventory_to(&path, &parsed);
             }
             return parsed;
         }

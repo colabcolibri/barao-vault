@@ -17,8 +17,14 @@ import {
   LogIn
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { getTagPalette, MASTER_LIST_WIDTH_BOUNDS, normalizeTags } from '../utils/vaultFilters';
+import {
+  cleanRedundantGroup,
+  getTagPalette,
+  MASTER_LIST_WIDTH_BOUNDS,
+  normalizeTags
+} from '../utils/vaultFilters';
 import { PaneResizeHandle, useResizablePane } from './PaneResizeHandle';
+import { VaultFormModal } from './VaultFormModal';
 
 const EMPTY_VAULT_FORM = {
   id: '',
@@ -50,6 +56,8 @@ export function VaultView({
   vaultStatus,
   items,
   assets,
+  organizations,
+  providers,
   selectedOrg,
   selectedProject,
   selectedVaultId,
@@ -57,6 +65,8 @@ export function VaultView({
   pendingDraftAsset,
   onConsumePendingDraft,
   onInspectAsset,
+  onQuickCreateOrg,
+  onOpenEntityManager,
   onInitVault,
   onUnlockVault,
   onUnlockKeychain,
@@ -300,23 +310,25 @@ export function VaultView({
     }
   }
 
-  async function handleSaveForm(e) {
+  async function handleSaveForm(e, overrideForm = null) {
     e.preventDefault();
+    const activeForm = overrideForm || form;
     try {
+      const org = activeForm.organization || 'Colibri';
       const saved = await onSaveItem({
-        id: form.id || '',
-        title: form.title,
-        category: form.category,
-        organization: form.organization || 'Colibri',
-        systemName: form.systemName,
-        username: form.username,
-        url: form.url,
-        group: form.group,
-        tags: normalizeTags(form.tagsInput),
-        linkedAssetId: form.linkedAssetId || null,
-        secret: form.secret,
-        extraSecret: form.extraSecret,
-        notesLabel: form.notesLabel,
+        id: activeForm.id || '',
+        title: activeForm.title,
+        category: activeForm.category,
+        organization: org,
+        systemName: activeForm.systemName,
+        username: activeForm.username,
+        url: activeForm.url,
+        group: cleanRedundantGroup(activeForm.group, org, activeForm.systemName),
+        tags: normalizeTags(activeForm.tagsInput),
+        linkedAssetId: activeForm.linkedAssetId || null,
+        secret: activeForm.secret,
+        extraSecret: activeForm.extraSecret,
+        notesLabel: activeForm.notesLabel,
         createdAt: '',
         updatedAt: ''
       });
@@ -527,7 +539,13 @@ export function VaultView({
             <button
               type="button"
               onClick={() => {
-                setForm(EMPTY_VAULT_FORM);
+                const activeOrgName =
+                  (organizations || []).find((o) => o.key === selectedOrg)?.name ||
+                  'Colibri';
+                setForm({
+                  ...EMPTY_VAULT_FORM,
+                  organization: activeOrgName
+                });
                 setShowModal(true);
               }}
               className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1 text-xs font-semibold text-zinc-950 hover:bg-amber-400 cursor-pointer"
@@ -567,8 +585,10 @@ export function VaultView({
                   <div className="mt-1 truncate font-mono text-xs text-zinc-400">
                     {item.username || item.systemName || '••••••••'}
                   </div>
-                  {item.group && (
-                    <div className="mt-1 text-xs text-zinc-500">{item.group}</div>
+                  {cleanRedundantGroup(item.group, item.organization, item.systemName) && (
+                    <div className="mt-1 text-xs text-zinc-500">
+                      {cleanRedundantGroup(item.group, item.organization, item.systemName)}
+                    </div>
                   )}
                 </div>
               );
@@ -768,235 +788,20 @@ export function VaultView({
         </div>
       </main>
 
-      {/* Create / Edit Modal */}
-      {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
-          <form
-            onSubmit={handleSaveForm}
-            className="flex max-h-[90vh] w-full max-w-xl flex-col rounded-2xl border border-zinc-800 bg-[#121217] shadow-2xl"
-          >
-            <div className="flex items-center justify-between border-b border-zinc-800 px-5 py-3.5">
-              <h3 className="text-sm font-semibold text-zinc-100">
-                {form.id ? vf.editTitle : vf.createTitle}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowModal(false)}
-                className="text-zinc-400 hover:text-white cursor-pointer"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3.5 overflow-y-auto p-5 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label className="mb-1.5 block text-xs font-medium text-zinc-300">
-                  {vf.orgLabel}
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {ORG_PRESETS.map((orgName) => {
-                    const active = (form.organization || 'Colibri') === orgName;
-                    return (
-                      <button
-                        key={orgName}
-                        type="button"
-                        onClick={() => setForm({ ...form, organization: orgName })}
-                        className={`rounded-lg border py-1.5 px-3 text-xs font-bold transition-all cursor-pointer ${
-                          active
-                            ? 'border-amber-500/60 bg-amber-500 text-zinc-950'
-                            : 'border-zinc-800 bg-[#09090c] text-zinc-300 hover:border-zinc-700'
-                        }`}
-                      >
-                        {orgName}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-medium text-zinc-300">
-                  {vf.titleLabel}
-                </label>
-                <input
-                  required
-                  value={form.title}
-                  onChange={(e) => setForm({ ...form, title: e.target.value })}
-                  placeholder={vf.titlePlaceholder}
-                  className="w-full rounded-lg border border-zinc-700 bg-[#09090c] px-3 py-2 text-xs text-zinc-100 outline-none focus:border-amber-500"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-300">
-                  {vf.categoryLabel}
-                </label>
-                <select
-                  value={form.category}
-                  onChange={(e) => setForm({ ...form, category: e.target.value })}
-                  className="w-full rounded-lg border border-zinc-700 bg-[#09090c] px-3 py-2 text-xs text-zinc-100 outline-none focus:border-amber-500"
-                >
-                  {Object.entries(messages.vaultCategories)
-                    .filter(([k]) => k !== 'all')
-                    .map(([k, label]) => (
-                      <option key={k} value={k}>
-                        {label}
-                      </option>
-                    ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-300">
-                  {vf.systemLabel}
-                </label>
-                <input
-                  value={form.systemName}
-                  onChange={(e) => setForm({ ...form, systemName: e.target.value })}
-                  placeholder={vf.systemPlaceholder}
-                  className="w-full rounded-lg border border-zinc-700 bg-[#09090c] px-3 py-2 text-xs text-zinc-100 outline-none focus:border-amber-500"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-300">
-                  {vf.groupLabel}
-                </label>
-                <input
-                  value={form.group}
-                  onChange={(e) => setForm({ ...form, group: e.target.value })}
-                  placeholder={vf.groupPlaceholder}
-                  className="w-full rounded-lg border border-zinc-700 bg-[#09090c] px-3 py-2 text-xs text-zinc-100 outline-none focus:border-amber-500"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-300">
-                  {vf.linkedAssetLabel}
-                </label>
-                <select
-                  value={form.linkedAssetId}
-                  onChange={(e) => setForm({ ...form, linkedAssetId: e.target.value })}
-                  className="w-full rounded-lg border border-zinc-700 bg-[#09090c] px-3 py-2 text-xs text-zinc-100 outline-none focus:border-amber-500"
-                >
-                  <option value="">{vf.noLinkedAsset}</option>
-                  {(assets || [])
-                    .filter(
-                      (a) =>
-                        !form.organization ||
-                        (a.organization || 'Colibri').toLowerCase() ===
-                          form.organization.toLowerCase()
-                    )
-                    .map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.name} {a.host ? `(${a.host})` : ''}
-                      </option>
-                    ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-300">
-                  {vf.usernameLabel}
-                </label>
-                <input
-                  value={form.username}
-                  onChange={(e) => setForm({ ...form, username: e.target.value })}
-                  placeholder={vf.usernamePlaceholder}
-                  className="w-full rounded-lg border border-zinc-700 bg-[#09090c] px-3 py-2 font-mono text-xs text-zinc-100 outline-none focus:border-amber-500"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-300">
-                  {vf.urlLabel}
-                </label>
-                <input
-                  value={form.url}
-                  onChange={(e) => setForm({ ...form, url: e.target.value })}
-                  placeholder={vf.urlPlaceholder}
-                  className="w-full rounded-lg border border-zinc-700 bg-[#09090c] px-3 py-2 text-xs text-zinc-100 outline-none focus:border-amber-500"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <div className="mb-1 flex items-center justify-between">
-                  <label className="text-xs font-medium text-zinc-300">{vf.secretLabel}</label>
-                  <button
-                    type="button"
-                    onClick={() => setForm({ ...form, secret: generateStrongSecret(24) })}
-                    className="inline-flex items-center gap-1 text-xs text-amber-400 hover:text-amber-300 cursor-pointer"
-                  >
-                    <Wand2 className="size-3" />
-                    {vf.generatePass}
-                  </button>
-                </div>
-                <input
-                  type="text"
-                  value={form.secret}
-                  onChange={(e) => setForm({ ...form, secret: e.target.value })}
-                  placeholder={vf.secretPlaceholder}
-                  className="w-full rounded-lg border border-zinc-700 bg-[#09090c] px-3 py-2 font-mono text-xs text-emerald-300 outline-none focus:border-amber-500"
-                />
-                {form.id && <p className="mt-1 text-xs text-zinc-500">{vf.secretKeepHint}</p>}
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-medium text-zinc-300">
-                  {vf.extraSecretLabel}
-                </label>
-                <textarea
-                  rows={3}
-                  value={form.extraSecret}
-                  onChange={(e) => setForm({ ...form, extraSecret: e.target.value })}
-                  placeholder={vf.extraSecretPlaceholder}
-                  className="w-full rounded-lg border border-zinc-700 bg-[#09090c] px-3 py-2 font-mono text-xs text-zinc-200 outline-none focus:border-amber-500"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-300">
-                  {vf.notesLabel}
-                </label>
-                <input
-                  value={form.notesLabel}
-                  onChange={(e) => setForm({ ...form, notesLabel: e.target.value })}
-                  placeholder={vf.notesPlaceholder}
-                  className="w-full rounded-lg border border-zinc-700 bg-[#09090c] px-3 py-2 text-xs text-zinc-100 outline-none focus:border-amber-500"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-medium text-zinc-300">
-                  {vf.tagsLabel}
-                </label>
-                <input
-                  value={form.tagsInput}
-                  onChange={(e) => setForm({ ...form, tagsInput: e.target.value })}
-                  placeholder="prod, cloud, admin"
-                  className="w-full rounded-lg border border-zinc-700 bg-[#09090c] px-3 py-2 text-xs text-zinc-100 outline-none focus:border-amber-500"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 border-t border-zinc-800 px-5 py-3.5">
-              <button
-                type="button"
-                onClick={() => setShowModal(false)}
-                className="rounded-lg border border-zinc-700 px-3.5 py-1.5 text-xs font-medium text-zinc-300 hover:bg-zinc-800 cursor-pointer"
-              >
-                {vf.cancel}
-              </button>
-              <button
-                type="submit"
-                className="rounded-lg bg-amber-500 px-4 py-1.5 text-xs font-semibold text-zinc-950 hover:bg-amber-400 cursor-pointer"
-              >
-                {vf.save}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+      {/* Redesigned Vault Credential Modal */}
+      <VaultFormModal
+        open={showModal}
+        form={form}
+        organizations={organizations}
+        providers={providers}
+        assets={assets}
+        onChange={setForm}
+        onQuickCreateOrg={onQuickCreateOrg}
+        onOpenEntityManager={onOpenEntityManager}
+        onClose={() => setShowModal(false)}
+        onSubmit={handleSaveForm}
+        messages={messages}
+      />
     </div>
   );
 }

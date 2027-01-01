@@ -9,7 +9,9 @@ const EMPTY_SNAPSHOT = {
     usdToBrl: 5.8,
     eurToBrl: 6.25,
     preferredTerminal: 'Terminal',
-    renewalAlertDays: 30
+    renewalAlertDays: 30,
+    organizations: ['Colibri', 'Phomenta', 'Pessoal'],
+    providers: []
   },
   costs: {
     monthlyTotalBrl: 0,
@@ -204,6 +206,35 @@ export function useVaultData({ t, messages }) {
     [refresh, messages]
   );
 
+  const manageOrganization = useCallback(
+    async ({ action, name, newName = null, fallbackOrg = null }) => {
+      const snap = await invoke('manage_organization_cmd', {
+        action,
+        name,
+        newName,
+        fallbackOrg
+      });
+      toast.success(messages.toasts.orgUpdated);
+      await refresh();
+      return snap;
+    },
+    [refresh, messages]
+  );
+
+  const manageProvider = useCallback(
+    async ({ action, name, newName = null }) => {
+      const snap = await invoke('manage_provider_cmd', {
+        action,
+        name,
+        newName
+      });
+      toast.success(messages.toasts.providerUpdated);
+      await refresh();
+      return snap;
+    },
+    [refresh, messages]
+  );
+
   // --- Vault ---
   const initVault = useCallback(
     async (passphrase, saveInKeychain) => {
@@ -315,6 +346,8 @@ export function useVaultData({ t, messages }) {
     openExternal,
     fixKeyPermissions,
     saveSettings,
+    manageOrganization,
+    manageProvider,
     initVault,
     unlockVault,
     unlockWithKeychain,

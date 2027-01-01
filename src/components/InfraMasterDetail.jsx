@@ -30,6 +30,7 @@ import {
 import { toast } from 'sonner';
 import {
   buildSshCommandPreview,
+  cleanRedundantGroup,
   computeAssetMonthlyBrl,
   filterAssets,
   findActiveConnectionsForAsset,
@@ -84,6 +85,7 @@ export function InfraMasterDetail({
   onRevealVaultItem,
   onUnlockKeychain,
   onQuickAddCredentialForAsset,
+  onOpenEntityManager,
   onGoToVault,
   t,
   messages
@@ -156,8 +158,12 @@ export function InfraMasterDetail({
 
     for (const item of filtered) {
       const org = normalizeOrgName(item.organization);
-      const prov = String(item.provider || '').trim() || messages.kinds[item.kind] || 'Geral';
-      const proj = String(item.group || '').trim() || org;
+      const prov =
+        String(item.provider || '').trim() ||
+        (item.kind === 'saas' || item.kind === 'api' || item.kind === 'cloud'
+          ? item.name
+          : messages.kinds[item.kind] || 'Geral');
+      const proj = cleanRedundantGroup(item.group, org, item.provider) || org;
 
       let key;
       let title;
@@ -483,11 +489,21 @@ export function InfraMasterDetail({
             groupedSections.map((sec) => (
               <div key={sec.key} className="space-y-1.5">
                 <div className="sticky top-0 z-10 flex items-center justify-between gap-2 rounded-lg bg-[#0d0d12]/95 px-2 py-1.5 text-xs backdrop-blur">
-                  <span className="truncate font-bold uppercase tracking-wider text-amber-400/95">
-                    {sec.title}{' '}
-                    <span className="font-mono font-normal text-zinc-500">
+                  <span className="flex min-w-0 items-center gap-1.5 truncate font-bold uppercase tracking-wider text-amber-400/95">
+                    <span className="truncate">{sec.title}</span>
+                    <span className="shrink-0 font-mono font-normal text-zinc-500">
                       ({sec.items.length})
                     </span>
+                    {onOpenEntityManager && stationMode !== 'vps' && groupMode === 'provider' && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenEntityManager('providers')}
+                        title={messages.common.edit}
+                        className="shrink-0 rounded p-0.5 text-zinc-500 hover:bg-zinc-800 hover:text-amber-300 cursor-pointer"
+                      >
+                        <Pencil className="size-3" />
+                      </button>
+                    )}
                   </span>
 
                   {stationMode !== 'vps' && groupMode === 'provider' && (
@@ -603,7 +619,11 @@ export function InfraMasterDetail({
 
                       <div className="mt-2 flex items-center justify-between gap-2 text-xs text-zinc-400">
                         <span className="truncate">
-                          {item.provider || messages.kinds[item.kind]}
+                          {cleanRedundantGroup(item.group, item.organization, item.provider) ||
+                            (item.provider &&
+                            item.provider.toLowerCase() !== item.name.toLowerCase()
+                              ? item.provider
+                              : messages.kinds[item.kind])}
                         </span>
                         {billingPill}
                       </div>
@@ -641,14 +661,23 @@ export function InfraMasterDetail({
                   <span className="rounded-md bg-zinc-800 px-2 py-0.5 text-xs font-semibold text-zinc-100">
                     {normalizeOrgName(activeAsset.organization)}
                   </span>
-                  {activeAsset.provider && (
-                    <span className="rounded-md bg-zinc-800/90 px-2 py-0.5 text-xs text-zinc-300">
-                      {activeAsset.provider}
-                    </span>
-                  )}
-                  {activeAsset.group && activeAsset.group !== activeAsset.organization && (
+                  {activeAsset.provider &&
+                    activeAsset.provider.toLowerCase() !== activeAsset.name.toLowerCase() && (
+                      <span className="rounded-md bg-zinc-800/90 px-2 py-0.5 text-xs text-zinc-300">
+                        {activeAsset.provider}
+                      </span>
+                    )}
+                  {cleanRedundantGroup(
+                    activeAsset.group,
+                    activeAsset.organization,
+                    activeAsset.provider
+                  ) && (
                     <span className="rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-300">
-                      {activeAsset.group}
+                      {cleanRedundantGroup(
+                        activeAsset.group,
+                        activeAsset.organization,
+                        activeAsset.provider
+                      )}
                     </span>
                   )}
                 </div>

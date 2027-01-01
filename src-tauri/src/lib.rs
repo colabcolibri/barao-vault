@@ -173,6 +173,40 @@ fn save_app_settings(
 }
 
 #[tauri::command]
+fn manage_organization_cmd(
+    app_handle: AppHandle,
+    state: State<VaultAppState>,
+    action: String,
+    name: String,
+    new_name: Option<String>,
+    fallback_org: Option<String>,
+) -> Result<DashboardSnapshot, String> {
+    let snap = state.core.manage_organization(
+        action.trim(),
+        &name,
+        new_name.as_deref(),
+        fallback_org.as_deref(),
+    )?;
+    let _ = app_handle.emit("vault-data-updated", ());
+    Ok(snap)
+}
+
+#[tauri::command]
+fn manage_provider_cmd(
+    app_handle: AppHandle,
+    state: State<VaultAppState>,
+    action: String,
+    name: String,
+    new_name: Option<String>,
+) -> Result<DashboardSnapshot, String> {
+    let snap = state
+        .core
+        .manage_provider(action.trim(), &name, new_name.as_deref())?;
+    let _ = app_handle.emit("vault-data-updated", ());
+    Ok(snap)
+}
+
+#[tauri::command]
 fn fix_ssh_key_perms_cmd(
     app_handle: AppHandle,
     private_path: String,
@@ -616,6 +650,8 @@ pub fn run() {
             open_asset_ssh_terminal,
             kill_ssh_connection,
             save_app_settings,
+            manage_organization_cmd,
+            manage_provider_cmd,
             fix_ssh_key_perms_cmd,
             open_external_link,
             initialize_vault,

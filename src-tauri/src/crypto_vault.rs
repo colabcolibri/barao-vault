@@ -123,6 +123,11 @@ fn decrypt_envelope(
         .map_err(|_| "Falha ao ler estrutura interna do cofre.".to_string())?;
     for rec in &mut payload.records {
         rec.tags = normalize_tags(std::mem::take(&mut rec.tags));
+        rec.group = crate::models::clean_redundant_group(
+            &rec.group,
+            &rec.organization,
+            &rec.system_name,
+        );
     }
 
     Ok((derived_key, salt, payload))
@@ -323,6 +328,11 @@ impl VaultManager {
             input.id = input.id.trim().to_string();
         }
         input.tags = normalize_tags(input.tags);
+        input.group = crate::models::clean_redundant_group(
+            &input.group,
+            &input.organization,
+            &input.system_name,
+        );
         input.updated_at = now_iso();
 
         let existing_idx = self.records.iter().position(|r| r.id == input.id);
@@ -375,6 +385,52 @@ impl VaultManager {
         self.records.retain(|r| r.id != id);
         self.persist_unlocked()?;
         Ok(true)
+    }
+
+    pub fn rename_organization(&mut self, old_name: &str, new_name: &str) -> Result<usize, String> {
+        if !self.is_unlocked() {
+            return Ok(0);
+        }
+        let mut count = 0;
+        for rec in &mut self.records {
+            if rec.organization.trim().eq_ignore_ascii_case(old_name.trim()) {
+                rec.organization = new_name.trim().to_string();
+                rec.group = crate::models::clean_redundant_group(
+                    &rec.group,
+                    &rec.organization,
+                    &rec.system_name,
+                );
+                rec.updated_at = now_iso();
+                count += 1;
+            }
+        }
+        if count > 0 {
+            self.persist_unlocked()?;
+        }
+        Ok(count)
+    }
+
+    pub fn rename_provider(&mut self, old_name: &str, new_name: &str) -> Result<usize, String> {
+        if !self.is_unlocked() {
+            return Ok(0);
+        }
+        let mut count = 0;
+        for rec in &mut self.records {
+            if rec.system_name.trim().eq_ignore_ascii_case(old_name.trim()) {
+                rec.system_name = new_name.trim().to_string();
+                rec.group = crate::models::clean_redundant_group(
+                    &rec.group,
+                    &rec.organization,
+                    &rec.system_name,
+                );
+                rec.updated_at = now_iso();
+                count += 1;
+            }
+        }
+        if count > 0 {
+            self.persist_unlocked()?;
+        }
+        Ok(count)
     }
 }
 

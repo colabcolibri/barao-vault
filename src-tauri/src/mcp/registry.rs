@@ -682,10 +682,10 @@ pub fn build_domain_tools() -> Vec<McpToolDef> {
                 let next = AppSettings {
                     usd_to_brl: args["usdToBrl"].as_f64().unwrap_or(current.usd_to_brl),
                     eur_to_brl: args["eurToBrl"].as_f64().unwrap_or(current.eur_to_brl),
-                    preferred_terminal: current.preferred_terminal,
                     renewal_alert_days: args["renewalAlertDays"]
                         .as_i64()
                         .unwrap_or(current.renewal_alert_days),
+                    ..current
                 };
                 let saved = ctx.core.update_settings(next, ctx.dry_run)?;
                 Ok((

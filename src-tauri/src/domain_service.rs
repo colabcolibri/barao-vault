@@ -248,8 +248,16 @@ impl DomainCore {
         if asset.ssh_port == 0 {
             asset.ssh_port = 22;
         }
-        asset.group = asset.group.trim().to_string();
+        asset.organization = asset.organization.trim().to_string();
+        if asset.organization.is_empty() {
+            asset.organization = "Colibri".to_string();
+        }
         asset.provider = asset.provider.trim().to_string();
+        asset.group = crate::models::clean_redundant_group(
+            &asset.group,
+            &asset.organization,
+            &asset.provider,
+        );
         asset.host = asset.host.trim().to_string();
         asset.ssh_user = asset.ssh_user.trim().to_string();
         asset.ssh_key_path = asset.ssh_key_path.trim().to_string();
@@ -274,6 +282,14 @@ impl DomainCore {
         } else {
             inv.assets.push(asset.clone());
         }
+        if !inv
+            .settings
+            .organizations
+            .iter()
+            .any(|o| o.eq_ignore_ascii_case(&asset.organization))
+        {
+            inv.settings.organizations.push(asset.organization.clone());
+        }
         save_inventory_to(&self.inventory_path, &inv)?;
         Ok(asset)
     }
@@ -297,13 +313,196 @@ impl DomainCore {
             next.preferred_terminal = "Terminal".to_string();
         }
         next.renewal_alert_days = next.renewal_alert_days.clamp(1, 365);
+        let mut inv = self.inventory.lock().map_err(|e| e.to_string())?;
+        if next.organizations.is_empty() {
+            next.organizations = if inv.settings.organizations.is_empty() {
+                crate::models::default_organizations()
+            } else {
+                inv.settings.organizations.clone()
+            };
+        } else {
+            next.organizations = crate::models::dedup_names(next.organizations);
+        }
+        if next.providers.is_empty() && !inv.settings.providers.is_empty() {
+            next.providers = inv.settings.providers.clone();
+        } else {
+            next.providers = crate::models::dedup_names(next.providers);
+        }
         if dry_run {
             return Ok(next);
         }
-        let mut inv = self.inventory.lock().map_err(|e| e.to_string())?;
         inv.settings = next.clone();
         save_inventory_to(&self.inventory_path, &inv)?;
         Ok(next)
+    }
+
+    pub fn manage_organization(
+        &self,
+        action: &str,
+        name: &str,
+        new_name: Option<&str>,
+        fallback_org: Option<&str>,
+    ) -> Result<DashboardSnapshot, String> {
+        let target = name.trim();
+        if target.is_empty() {
+            return Err("Informe o nome da organização.".into());
+        }
+        {
+            let mut inv = self.inventory.lock().map_err(|e| e.to_string())?;
+            if inv.settings.organizations.is_empty() {
+                inv.settings.organizations = crate::models::default_organizations();
+            }
+            match action {
+                "add" => {
+                    if !inv
+                        .settings
+                        .organizations
+                        .iter()
+                        .any(|o| o.eq_ignore_ascii_case(target))
+                    {
+                        inv.settings.organizations.push(target.to_string());
+                    }
+                }
+                "rename" => {
+                    let replacement = new_name.unwrap_or("").trim();
+                    if replacement.is_empty() {
+                        return Err("Informe o novo nome da organização.".into());
+                    }
+                    let mut found = false;
+                    for org in &mut inv.settings.organizations {
+                        if org.eq_ignore_ascii_case(target) {
+                            *org = replacement.to_string();
+                            found = true;
+                        }
+                    }
+                    if !found {
+                        inv.settings.organizations.push(replacement.to_string());
+                    }
+                    inv.settings.organizations =
+                        crate::models::dedup_names(std::mem::take(&mut inv.settings.organizations));
+                    for asset in &mut inv.assets {
+                        if asset.organization.trim().eq_ignore_ascii_case(target) {
+                            asset.organization = replacement.to_string();
+                            asset.group = crate::models::clean_redundant_group(
+                                &asset.group,
+                                &asset.organization,
+                                &asset.provider,
+                            );
+                            asset.updated_at = now_iso();
+                        }
+                    }
+                    if let Ok(mut vm) = self.vault.lock() {
+                        let _ = vm.rename_organization(target, replacement);
+                    }
+                }
+                "delete" => {
+                    if inv.settings.organizations.len() <= 1 {
+                        return Err("Mantenha pelo menos uma organização cadastrada.".into());
+                    }
+                    inv.settings
+                        .organizations
+                        .retain(|o| !o.eq_ignore_ascii_case(target));
+                    if inv.settings.organizations.is_empty() {
+                        inv.settings.organizations.push("Colibri".to_string());
+                    }
+                    let fallback = fallback_org
+                        .map(|s| s.trim())
+                        .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case(target))
+                        .map(|s| s.to_string())
+                        .unwrap_or_else(|| inv.settings.organizations[0].clone());
+                    for asset in &mut inv.assets {
+                        if asset.organization.trim().eq_ignore_ascii_case(target) {
+                            asset.organization = fallback.clone();
+                            asset.group = crate::models::clean_redundant_group(
+                                &asset.group,
+                                &asset.organization,
+                                &asset.provider,
+                            );
+                            asset.updated_at = now_iso();
+                        }
+                    }
+                    if let Ok(mut vm) = self.vault.lock() {
+                        let _ = vm.rename_organization(target, &fallback);
+                    }
+                }
+                _ => return Err(format!("Ação inválida '{action}'.")),
+            }
+            save_inventory_to(&self.inventory_path, &inv)?;
+        }
+        Ok(self.snapshot())
+    }
+
+    pub fn manage_provider(
+        &self,
+        action: &str,
+        name: &str,
+        new_name: Option<&str>,
+    ) -> Result<DashboardSnapshot, String> {
+        let target = name.trim();
+        if target.is_empty() {
+            return Err("Informe o nome da empresa/fornecedor.".into());
+        }
+        {
+            let mut inv = self.inventory.lock().map_err(|e| e.to_string())?;
+            match action {
+                "add" => {
+                    if !inv
+                        .settings
+                        .providers
+                        .iter()
+                        .any(|p| p.eq_ignore_ascii_case(target))
+                    {
+                        inv.settings.providers.push(target.to_string());
+                    }
+                }
+                "rename" => {
+                    let replacement = new_name.unwrap_or("").trim();
+                    if replacement.is_empty() {
+                        return Err("Informe o novo nome da empresa.".into());
+                    }
+                    let mut found = false;
+                    for p in &mut inv.settings.providers {
+                        if p.eq_ignore_ascii_case(target) {
+                            *p = replacement.to_string();
+                            found = true;
+                        }
+                    }
+                    if !found {
+                        inv.settings.providers.push(replacement.to_string());
+                    }
+                    inv.settings.providers =
+                        crate::models::dedup_names(std::mem::take(&mut inv.settings.providers));
+                    for asset in &mut inv.assets {
+                        if asset.provider.trim().eq_ignore_ascii_case(target) {
+                            asset.provider = replacement.to_string();
+                            asset.group = crate::models::clean_redundant_group(
+                                &asset.group,
+                                &asset.organization,
+                                &asset.provider,
+                            );
+                            asset.updated_at = now_iso();
+                        }
+                    }
+                    if let Ok(mut vm) = self.vault.lock() {
+                        let _ = vm.rename_provider(target, replacement);
+                    }
+                }
+                "delete" => {
+                    inv.settings
+                        .providers
+                        .retain(|p| !p.eq_ignore_ascii_case(target));
+                    for asset in &mut inv.assets {
+                        if asset.provider.trim().eq_ignore_ascii_case(target) {
+                            asset.provider.clear();
+                            asset.updated_at = now_iso();
+                        }
+                    }
+                }
+                _ => return Err(format!("Ação inválida '{action}'.")),
+            }
+            save_inventory_to(&self.inventory_path, &inv)?;
+        }
+        Ok(self.snapshot())
     }
 
     pub fn import_ssh_config_hosts(

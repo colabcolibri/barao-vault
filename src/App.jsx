@@ -12,13 +12,16 @@ import { CostsView } from './components/CostsView';
 import { McpGovernanceView } from './components/McpGovernanceView';
 import { CommandPaletteModal } from './components/CommandPaletteModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
+import { OrgVendorManagerModal } from './components/OrgVendorManagerModal';
 import { useVaultData } from './hooks/useVaultData';
 import {
+  cleanRedundantGroup,
   compareSemver,
   computeAssetMonthlyBrl,
   computeSecurityPosture,
   getOrganizationSummaries,
   getProjectSummaries,
+  getProviderSummaries,
   normalizeOrgName,
   normalizeTags,
   pickReleaseDownloadUrl
@@ -51,7 +54,7 @@ const EMPTY_ASSET_FORM = {
 export default function App() {
   const { locale, setLocale, t, messages } = useI18n();
   const [view, setView] = useState('overview');
-  const [appVersion, setAppVersion] = useState('0.6.1');
+  const [appVersion, setAppVersion] = useState('0.7.0');
   const [updateInfo, setUpdateInfo] = useState(null);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [selectedOrg, setSelectedOrg] = useState('');
@@ -62,6 +65,7 @@ export default function App() {
 
   const [showSpotlight, setShowSpotlight] = useState(false);
   const [showAssetModal, setShowAssetModal] = useState(false);
+  const [entityManagerTab, setEntityManagerTab] = useState(null);
   const [assetForm, setAssetForm] = useState(EMPTY_ASSET_FORM);
   const [confirmState, setConfirmState] = useState(null);
 
@@ -82,6 +86,8 @@ export default function App() {
     openExternal,
     fixKeyPermissions,
     saveSettings,
+    manageOrganization,
+    manageProvider,
     initVault,
     unlockVault,
     unlockWithKeychain,
@@ -190,6 +196,17 @@ export default function App() {
     [snapshot.assets, vaultItems, snapshot.settings]
   );
 
+  const providers = useMemo(
+    () =>
+      getProviderSummaries(
+        snapshot.assets,
+        vaultItems,
+        snapshot.settings,
+        selectedOrg
+      ),
+    [snapshot.assets, vaultItems, snapshot.settings, selectedOrg]
+  );
+
   const projects = useMemo(
     () =>
       getProjectSummaries(
@@ -199,6 +216,24 @@ export default function App() {
         selectedOrg
       ),
     [snapshot.assets, vaultItems, snapshot.settings, selectedOrg]
+  );
+
+  const formProjects = useMemo(
+    () =>
+      getProjectSummaries(
+        snapshot.assets,
+        vaultItems,
+        snapshot.settings,
+        assetForm.organization
+      ),
+    [snapshot.assets, vaultItems, snapshot.settings, assetForm.organization]
+  );
+
+  const handleQuickCreateOrg = useCallback(
+    async (orgName) => {
+      await manageOrganization({ action: 'add', name: orgName });
+    },
+    [manageOrganization]
   );
 
   const orgScopedAssets = useMemo(() => {
@@ -274,30 +309,32 @@ export default function App() {
     setView('vault');
   }, []);
 
-  async function handleSaveAssetForm(e) {
+  async function handleSaveAssetForm(e, overrideForm = null) {
     e.preventDefault();
+    const src = overrideForm || assetForm;
     try {
+      const org = src.organization || organizations[0]?.name || 'Colibri';
       const saved = await saveAsset({
-        id: assetForm.id || '',
-        name: assetForm.name,
-        kind: assetForm.kind,
-        organization: assetForm.organization || 'Colibri',
-        environment: assetForm.environment,
-        provider: assetForm.provider,
-        group: assetForm.group,
-        tags: normalizeTags(assetForm.tagsInput),
-        host: assetForm.host,
-        sshPort: Number(assetForm.sshPort) || 22,
-        sshUser: assetForm.sshUser,
-        sshKeyPath: assetForm.sshKeyPath,
-        panelUrl: assetForm.panelUrl,
-        region: assetForm.region,
-        specs: assetForm.specs,
-        costAmount: Number(assetForm.costAmount) || 0,
-        costCurrency: assetForm.costCurrency,
-        billingCycle: assetForm.billingCycle,
-        nextRenewal: assetForm.nextRenewal,
-        notes: assetForm.notes,
+        id: src.id || '',
+        name: src.name,
+        kind: src.kind,
+        organization: org,
+        environment: src.environment,
+        provider: src.provider,
+        group: cleanRedundantGroup(src.group, org, src.provider),
+        tags: normalizeTags(src.tagsInput),
+        host: src.host,
+        sshPort: Number(src.sshPort) || 22,
+        sshUser: src.sshUser,
+        sshKeyPath: src.sshKeyPath,
+        panelUrl: src.panelUrl,
+        region: src.region,
+        specs: src.specs,
+        costAmount: Number(src.costAmount) || 0,
+        costCurrency: src.costCurrency,
+        billingCycle: src.billingCycle,
+        nextRenewal: src.nextRenewal,
+        notes: src.notes,
         createdAt: '',
         updatedAt: ''
       });
@@ -405,6 +442,7 @@ export default function App() {
         organizations={organizations}
         selectedOrg={selectedOrg}
         onSelectOrg={handleSelectOrg}
+        onOpenEntityManager={setEntityManagerTab}
         vpsCount={stationCounts.vps}
         domainsCount={stationCounts.domains}
         systemsCount={stationCounts.systems}
@@ -497,6 +535,7 @@ export default function App() {
               setPendingDraftAsset(asset);
               setView('vault');
             }}
+            onOpenEntityManager={setEntityManagerTab}
             onGoToVault={() => setView('vault')}
             t={t}
             messages={messages}
@@ -521,6 +560,8 @@ export default function App() {
             vaultStatus={snapshot.vault}
             items={vaultItems}
             assets={snapshot.assets}
+            organizations={organizations}
+            providers={providers}
             selectedOrg={selectedOrg}
             selectedProject={selectedProject}
             selectedVaultId={selectedVaultId}
@@ -528,6 +569,8 @@ export default function App() {
             pendingDraftAsset={pendingDraftAsset}
             onConsumePendingDraft={() => setPendingDraftAsset(null)}
             onInspectAsset={handleInspectAsset}
+            onQuickCreateOrg={handleQuickCreateOrg}
+            onOpenEntityManager={setEntityManagerTab}
             onInitVault={initVault}
             onUnlockVault={unlockVault}
             onUnlockKeychain={unlockWithKeychain}
@@ -594,10 +637,28 @@ export default function App() {
       <AssetFormModal
         open={showAssetModal}
         form={assetForm}
+        organizations={organizations}
+        providers={providers}
+        projects={formProjects}
         sshKeys={snapshot.ssh?.keys || []}
         onChange={setAssetForm}
+        onQuickCreateOrg={handleQuickCreateOrg}
+        onOpenEntityManager={setEntityManagerTab}
         onClose={() => setShowAssetModal(false)}
         onSubmit={handleSaveAssetForm}
+        t={t}
+        messages={messages}
+      />
+
+      <OrgVendorManagerModal
+        open={Boolean(entityManagerTab)}
+        initialTab={entityManagerTab || 'orgs'}
+        organizations={organizations}
+        providers={providers}
+        onManageOrg={manageOrganization}
+        onManageProvider={manageProvider}
+        onClose={() => setEntityManagerTab(null)}
+        t={t}
         messages={messages}
       />
 

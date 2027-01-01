@@ -11,7 +11,8 @@ import {
   Lock,
   LockOpen,
   Building2,
-  FolderGit2
+  FolderGit2,
+  Settings2
 } from 'lucide-react';
 import { formatCurrency, SIDEBAR_WIDTH_BOUNDS } from '../utils/vaultFilters';
 import { PaneResizeHandle, useResizablePane } from './PaneResizeHandle';
@@ -23,6 +24,7 @@ export function Sidebar({
   organizations,
   selectedOrg,
   onSelectOrg,
+  onOpenEntityManager,
   vpsCount,
   domainsCount,
   systemsCount,
@@ -146,11 +148,24 @@ export function Sidebar({
           </div>
         </div>
 
-        {/* TOP-LEVEL ORGANIZATION SWITCHER (Colibri / Phomenta / Pessoal) */}
+        {/* TOP-LEVEL ORGANIZATION SWITCHER (Dynamic & Editable) */}
         <div className="mb-4 rounded-xl border border-zinc-800/90 bg-[#13131a] p-2.5">
-          <div className="mb-2 flex items-center gap-1.5 px-1 text-xs font-semibold text-zinc-400">
-            <Building2 className="size-3.5 shrink-0 text-amber-400" />
-            <span>{sb.orgLabel}</span>
+          <div className="mb-2 flex items-center justify-between gap-1.5 px-1 text-xs font-semibold text-zinc-400">
+            <span className="flex items-center gap-1.5">
+              <Building2 className="size-3.5 shrink-0 text-amber-400" />
+              <span>{sb.orgLabel}</span>
+            </span>
+            {onOpenEntityManager && (
+              <button
+                type="button"
+                onClick={() => onOpenEntityManager('orgs')}
+                title={sb.manageOrgsBtn}
+                className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium text-zinc-400 hover:bg-zinc-800 hover:text-amber-300 transition-colors cursor-pointer"
+              >
+                <Settings2 className="size-3.5" />
+                <span>{sb.manageOrgsBtn}</span>
+              </button>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-1.5">
             <button

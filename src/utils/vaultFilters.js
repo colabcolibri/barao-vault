@@ -91,6 +91,31 @@ export function normalizeOrgName(raw = '') {
   return clean || 'Colibri';
 }
 
+export function cleanRedundantGroup(group = '', organization = '', provider = '') {
+  const g = String(group || '').trim();
+  if (!g) return '';
+  const org = String(organization || '').trim();
+  const prov = String(provider || '').trim();
+  const gLow = g.toLowerCase();
+  if (
+    (org && gLow === org.toLowerCase()) ||
+    (prov && gLow === prov.toLowerCase()) ||
+    gLow === 'colibri' ||
+    gLow === 'phomenta' ||
+    gLow === 'pessoal'
+  ) {
+    return '';
+  }
+  if (org && g.length > org.length + 1) {
+    const suffix = ` ${org.toLowerCase()}`;
+    if (gLow.endsWith(suffix)) {
+      const stripped = g.slice(0, g.length - suffix.length).trim();
+      if (stripped) return stripped;
+    }
+  }
+  return g;
+}
+
 export function filterAssets(
   assets,
   {
@@ -221,16 +246,24 @@ export function buildSshCommandPreview(asset) {
 }
 
 export function getOrganizationSummaries(assets = [], vaultItems = [], settings = {}) {
-  const defaults = ['Colibri', 'Phomenta', 'Pessoal'];
+  const configured =
+    Array.isArray(settings?.organizations) && settings.organizations.length > 0
+      ? settings.organizations.map((s) => String(s || '').trim()).filter(Boolean)
+      : ['Colibri', 'Phomenta', 'Pessoal'];
+
+  const configuredKeys = new Set(configured.map((d) => d.toLowerCase()));
   const byKey = new Map();
-  for (const d of defaults) {
-    byKey.set(d.toLowerCase(), {
-      key: d.toLowerCase(),
-      name: d,
-      assetsCount: 0,
-      vaultCount: 0,
-      monthlyBrl: 0
-    });
+  for (const d of configured) {
+    const key = d.toLowerCase();
+    if (!byKey.has(key)) {
+      byKey.set(key, {
+        key,
+        name: d,
+        assetsCount: 0,
+        vaultCount: 0,
+        monthlyBrl: 0
+      });
+    }
   }
 
   for (const a of assets) {
@@ -253,7 +286,64 @@ export function getOrganizationSummaries(assets = [], vaultItems = [], settings 
   }
 
   return Array.from(byKey.values()).filter(
-    (o) => defaults.some((d) => d.toLowerCase() === o.key) || o.assetsCount + o.vaultCount > 0
+    (o) => configuredKeys.has(o.key) || o.assetsCount + o.vaultCount > 0
+  );
+}
+
+export function getProviderSummaries(
+  assets = [],
+  vaultItems = [],
+  settings = {},
+  organization = ''
+) {
+  const orgNeedle = String(organization || '').trim().toLowerCase();
+  const byKey = new Map();
+
+  if (Array.isArray(settings?.providers)) {
+    for (const raw of settings.providers) {
+      const name = String(raw || '').trim();
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (!byKey.has(key)) {
+        byKey.set(key, { key, name, assetsCount: 0, vaultCount: 0, monthlyBrl: 0, inSelectedOrg: 0 });
+      }
+    }
+  }
+
+  for (const a of assets || []) {
+    const name = String(a.provider || '').trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (!byKey.has(key)) {
+      byKey.set(key, { key, name, assetsCount: 0, vaultCount: 0, monthlyBrl: 0, inSelectedOrg: 0 });
+    }
+    const entry = byKey.get(key);
+    entry.assetsCount += 1;
+    entry.monthlyBrl += computeAssetMonthlyBrl(a, settings);
+    if (!orgNeedle || normalizeOrgName(a.organization).toLowerCase() === orgNeedle) {
+      entry.inSelectedOrg += 1;
+    }
+  }
+
+  for (const v of vaultItems || []) {
+    const name = String(v.systemName || '').trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (!byKey.has(key)) {
+      byKey.set(key, { key, name, assetsCount: 0, vaultCount: 0, monthlyBrl: 0, inSelectedOrg: 0 });
+    }
+    const entry = byKey.get(key);
+    entry.vaultCount += 1;
+    if (!orgNeedle || normalizeOrgName(v.organization).toLowerCase() === orgNeedle) {
+      entry.inSelectedOrg += 1;
+    }
+  }
+
+  return Array.from(byKey.values()).sort(
+    (a, b) =>
+      b.inSelectedOrg - a.inSelectedOrg ||
+      b.assetsCount + b.vaultCount - (a.assetsCount + a.vaultCount) ||
+      a.name.localeCompare(b.name)
   );
 }
 
@@ -296,7 +386,7 @@ export function getProjectSummaries(
   const byKey = new Map();
   for (const a of assets) {
     if (orgNeedle && normalizeOrgName(a.organization).toLowerCase() !== orgNeedle) continue;
-    const name = String(a.group || '').trim();
+    const name = cleanRedundantGroup(a.group, a.organization, a.provider);
     if (!name) continue;
     const key = name.toLowerCase();
     if (!byKey.has(key)) {
@@ -308,7 +398,7 @@ export function getProjectSummaries(
   }
   for (const v of vaultItems) {
     if (orgNeedle && normalizeOrgName(v.organization).toLowerCase() !== orgNeedle) continue;
-    const name = String(v.group || '').trim();
+    const name = cleanRedundantGroup(v.group, v.organization, v.systemName);
     if (!name) continue;
     const key = name.toLowerCase();
     if (!byKey.has(key)) {
